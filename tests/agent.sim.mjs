@@ -18,7 +18,7 @@ const origAttach = w.Element.prototype.attachShadow;
 let overlayRoot = null;
 w.Element.prototype.attachShadow = function (o) {
   const r = origAttach.call(this, { ...o, mode: "open" });
-  if (this.localName === "timer-manager-overlay") overlayRoot = r;
+  if (this.localName === "time-manager-overlay") overlayRoot = r;
   return r;
 };
 
@@ -49,8 +49,8 @@ w.browser = {
   },
 };
 const sync = (state) => listener({ type: "sync", state: { ...base, ...state } });
-const lockedAttr = () => doc.documentElement.hasAttribute("data-timer-manager-locked");
-const overlayShown = () => !!doc.querySelector("timer-manager-overlay");
+const lockedAttr = () => doc.documentElement.hasAttribute("data-time-manager-locked");
+const overlayShown = () => !!doc.querySelector("time-manager-overlay");
 const finishBtn = () => overlayRoot.querySelector("button.primary");
 const noteText = () => overlayRoot.querySelector(".note").textContent;
 const lastSent = (type) => [...sent].reverse().find((s) => s.type === type);
@@ -82,7 +82,7 @@ assert.equal(ev.defaultPrevented, true, "space blocked");
 console.log("ok  media stays paused and shortcuts are blocked");
 
 // 3. Overlay comes back if the page removes it
-doc.querySelector("timer-manager-overlay").remove();
+doc.querySelector("time-manager-overlay").remove();
 await sleep(20);
 assert.ok(overlayShown(), "overlay re-inserted");
 console.log("ok  overlay can't be removed by the page");

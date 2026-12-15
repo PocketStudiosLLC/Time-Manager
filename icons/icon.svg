@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="256" height="256">
-  <!-- Timer Manager: Dimsplay's ring as the dial, Test Bed's lavender line art
+  <!-- Time Manager: Dimsplay's ring as the dial, Test Bed's lavender line art
        for the hands and crown, both on the shared Pocket Studios navy. -->
   <rect width="108" height="108" rx="22" fill="#1F1D3A"/>
   <g fill="none" stroke="#8B85FF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">

@@ -1,6 +1,6 @@
 <p align="center"><img src="icons/icon.svg" width="96" height="96" alt=""></p>
 
-# Timer Manager
+# Time Manager
 
 A Firefox extension by **Pocket Studios LLC** that shows how much time you spend on each site and lets you set daily limits.
 

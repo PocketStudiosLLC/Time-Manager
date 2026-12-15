@@ -12,7 +12,7 @@ function granted() {
 
 btn.addEventListener("click", async () => {
   if (await browser.permissions.request(ALL)) granted();
-  else status.textContent = "Access wasn't granted. Timer Manager can't track sites until it is.";
+  else status.textContent = "Access wasn't granted. Time Manager can't track sites until it is.";
 });
 
 browser.permissions.contains(ALL).then((ok) => { if (ok) granted(); });

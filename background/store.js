@@ -69,7 +69,7 @@ export async function persist() {
 
 /** Serialisable snapshot for export. */
 export function exportJson() {
-  return { app: "timer-manager", schemaVersion: SCHEMA_VERSION, exportedAt: new Date().toISOString(),
+  return { app: "time-manager", schemaVersion: SCHEMA_VERSION, exportedAt: new Date().toISOString(),
     days: data.days, months: data.months, sites: data.sites, rules: data.rules, settings: data.settings };
 }
 
@@ -80,7 +80,7 @@ function isBucketMap(o) {
 
 /** Replace all data with an export. Throws on invalid input. */
 export async function importJson(obj) {
-  if (!obj || obj.app !== "timer-manager") throw new Error("Not a Timer Manager export.");
+  if (!obj || obj.app !== "time-manager") throw new Error("Not a Time Manager export.");
   if (!isBucketMap(obj.days) || !isBucketMap(obj.months || {})) throw new Error("Export data is malformed.");
   await wipe();
   data.days = obj.days;

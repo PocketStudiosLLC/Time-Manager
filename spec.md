@@ -1,10 +1,10 @@
-# Timer Manager — Firefox Extension Spec
+# Time Manager — Firefox Extension Spec
 
 **Version:** 0.1 · **Date:** 2026-12-15 · **Publisher:** Pocket Studios LLC · **Repo:** https://github.com/PocketStudiosLLC/Time-Manager
 
 ## 1. Summary
 
-Timer Manager is a Firefox extension that tracks how much time you spend on each website and lets you set a **daily limit** or a **block** per site. Its icon sits in the Firefox toolbar, where ad blockers show their blocked-ads count. A badge on the icon shows time on the current site. Clicking the icon opens a popup with your most-visited sites (YouTube, YouTube Music, Wikipedia, and so on) and each site's **daily, weekly, and yearly** time.
+Time Manager is a Firefox extension that tracks how much time you spend on each website and lets you set a **daily limit** or a **block** per site. Its icon sits in the Firefox toolbar, where ad blockers show their blocked-ads count. A badge on the icon shows time on the current site. Clicking the icon opens a popup with your most-visited sites (YouTube, YouTube Music, Wikipedia, and so on) and each site's **daily, weekly, and yearly** time.
 
 When a site's daily limit runs out, the page turns gray and a centered "Time's up" dialog appears with two buttons:
 
@@ -57,7 +57,7 @@ A stopwatch: Dimsplay's ring forms the dial, and Test Bed's lavender line art (3
 
 ```svg
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="256" height="256">
-  <!-- Timer Manager: Dimsplay's ring as the dial, Test Bed's lavender line art
+  <!-- Time Manager: Dimsplay's ring as the dial, Test Bed's lavender line art
        for hands and crown, both on the shared navy #1F1D3A. -->
   <rect width="108" height="108" rx="22" fill="#1F1D3A"/>
   <g fill="none" stroke="#8B85FF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
@@ -98,7 +98,7 @@ The popup is about 360 × up to 560 px and scrolls internally.
 
 ```
 ┌──────────────────────────────────────┐
-│ ◷ Timer Manager        Today 3h 12m  │  ← navy header (#1F1D3A)
+│ ◷ Time Manager        Today 3h 12m  │  ← navy header (#1F1D3A)
 ├──────────────────────────────────────┤
 │ [Today] [Week] [Year]   sort ▾       │  ← segmented control (sort key)
 ├──────────────────────────────────────┤
@@ -213,8 +213,8 @@ Accounting uses **timestamp segments**, not tick counting, so that background su
 
 ### 6.2 The lock overlay
 On lock, the content script:
-1. Sets `data-timer-manager-locked` on `<html>`. A stylesheet then applies `filter: grayscale(1) blur(2px)` and `pointer-events: none` to `<body>`, and `overflow: hidden` to `<html>`. The filter goes on `body`, not `html`, so the overlay's fixed positioning isn't broken.
-2. Adds a full-viewport overlay in a **closed Shadow DOM** host (`<timer-manager-overlay>`) appended to `<html>`, with `z-index: 2147483647` and a semi-transparent `#0E1013` backdrop. The page's CSS can't restyle it, and it is built with DOM calls, never `innerHTML`.
+1. Sets `data-time-manager-locked` on `<html>`. A stylesheet then applies `filter: grayscale(1) blur(2px)` and `pointer-events: none` to `<body>`, and `overflow: hidden` to `<html>`. The filter goes on `body`, not `html`, so the overlay's fixed positioning isn't broken.
+2. Adds a full-viewport overlay in a **closed Shadow DOM** host (`<time-manager-overlay>`) appended to `<html>`, with `z-index: 2147483647` and a semi-transparent `#0E1013` backdrop. The page's CSS can't restyle it, and it is built with DOM calls, never `innerHTML`.
 3. **Pauses and mutes all media** and keeps it paused. A capture-phase `play` listener pauses anything that starts, and a 500 ms enforcement loop covers players that dodge events. For Spotify, the loop also presses the player's pause button.
 4. Captures `keydown`, `keypress`, and `keyup` on `window` in the capture phase, so site shortcuts like space, `k`, and `j` don't fire. Keys with Ctrl, Alt, or Meta, and Tab, still go through, so browser shortcuts and focus movement keep working.
 5. Uses a `MutationObserver` to re-insert the overlay and the attribute if the page removes them.

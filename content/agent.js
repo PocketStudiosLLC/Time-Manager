@@ -1,10 +1,10 @@
-// Timer Manager content agent (spec §6).
+// Time Manager content agent (spec §6).
 // Runs a local countdown for limited sites, grays the page out with the
 // "Time's up" dialog when the limit is reached, keeps media paused while
 // locked, and runs the "Finish current media" grace.
 (() => {
-  if (window.__timerManagerAgent) return;
-  window.__timerManagerAgent = true;
+  if (window.__timeManagerAgent) return;
+  window.__timeManagerAgent = true;
 
   const HOST = location.hostname.replace(/^www\./, "");
   const COLORS = { ink: "#1F1D3A", lav: "#8B85FF", ring: "#A78BFA", track: "#3B3970", bg: "#0E1013" };
@@ -15,7 +15,7 @@
   const lastPlayed = new WeakMap();
   const mutedByUs = new Set();
 
-  document.addEventListener("__timer_manager_media", (e) => {
+  document.addEventListener("__time_manager_media", (e) => {
     const el = e.detail;
     if (!el || typeof el.pause !== "function" || hooked.has(el)) return;
     hooked.add(el);
@@ -257,7 +257,7 @@
     const wasLocked = locked;
     if (!locked) {
       locked = true;
-      document.documentElement.setAttribute("data-timer-manager-locked", "");
+      document.documentElement.setAttribute("data-time-manager-locked", "");
     }
     ensureStyle();
     ensureOverlay();
@@ -272,7 +272,7 @@
     if (!locked && !overlayHost?.isConnected) return;
     locked = false;
     clearInterval(enforceTimer);
-    document.documentElement.removeAttribute("data-timer-manager-locked");
+    document.documentElement.removeAttribute("data-time-manager-locked");
     overlayHost?.remove();
     if (!grace) unmuteOurs();
   }
@@ -290,12 +290,12 @@
   // Put the overlay back if the page removes it.
   new MutationObserver(() => {
     if (!locked) return;
-    if (!document.documentElement.hasAttribute("data-timer-manager-locked")) {
-      document.documentElement.setAttribute("data-timer-manager-locked", "");
+    if (!document.documentElement.hasAttribute("data-time-manager-locked")) {
+      document.documentElement.setAttribute("data-time-manager-locked", "");
     }
     ensureStyle();
     ensureOverlay();
-  }).observe(document.documentElement, { childList: true, attributes: true, attributeFilter: ["data-timer-manager-locked"] });
+  }).observe(document.documentElement, { childList: true, attributes: true, attributeFilter: ["data-time-manager-locked"] });
 
   // ---------- overlay UI ----------
 
@@ -307,8 +307,8 @@
     if (styleEl?.isConnected) return;
     styleEl = document.createElement("style");
     styleEl.textContent = `
-      html[data-timer-manager-locked] { overflow: hidden !important; }
-      html[data-timer-manager-locked] body {
+      html[data-time-manager-locked] { overflow: hidden !important; }
+      html[data-time-manager-locked] body {
         filter: grayscale(1) blur(2px) !important;
         pointer-events: none !important;
         user-select: none !important;
@@ -378,7 +378,7 @@
     [hidden] { display: none !important; }`;
 
   function buildOverlay() {
-    overlayHost = document.createElement("timer-manager-overlay");
+    overlayHost = document.createElement("time-manager-overlay");
     overlayHost.style.cssText = "all: initial !important; position: fixed !important; inset: 0 !important; z-index: 2147483647 !important; display: block !important;";
     const root = overlayHost.attachShadow({ mode: "closed" });
     ui = {
@@ -465,7 +465,7 @@
     grace = { el: m.el, itemKey: m.itemKey, src: m.src, href: location.href, capAt: res.capAt, ad: m.ad };
     locked = false;
     clearInterval(enforceTimer);
-    document.documentElement.removeAttribute("data-timer-manager-locked");
+    document.documentElement.removeAttribute("data-time-manager-locked");
     overlayHost?.remove();
     if (m.el) {
       unmuteOurs(m.el);
@@ -536,7 +536,7 @@
   // ---------- toast ----------
 
   function showToast(text) {
-    const host = document.createElement("timer-manager-toast");
+    const host = document.createElement("time-manager-toast");
     host.style.cssText = "all: initial !important; position: fixed !important; left: 50% !important; bottom: 24px !important; transform: translateX(-50%) !important; z-index: 2147483647 !important;";
     const root = host.attachShadow({ mode: "closed" });
     root.append(

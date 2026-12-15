@@ -1,5 +1,5 @@
 {
-  "name": "timer-manager",
+  "name": "time-manager",
   "version": "0.1.0",
   "private": true,
   "description": "Firefox extension: per-site time tracking, daily limits and blocking.",

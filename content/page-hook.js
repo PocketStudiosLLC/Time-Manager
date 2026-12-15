@@ -3,13 +3,13 @@
 // content script can't find them with querySelector. This reports every
 // element that calls play() to the content script.
 (() => {
-  if (window.__timerManagerHook) return;
-  Object.defineProperty(window, "__timerManagerHook", { value: true });
+  if (window.__timeManagerHook) return;
+  Object.defineProperty(window, "__timeManagerHook", { value: true });
   const proto = HTMLMediaElement.prototype;
   const origPlay = proto.play;
   proto.play = function play(...args) {
     try {
-      document.dispatchEvent(new CustomEvent("__timer_manager_media", { detail: this }));
+      document.dispatchEvent(new CustomEvent("__time_manager_media", { detail: this }));
     } catch { /* never break playback */ }
     return origPlay.apply(this, args);
   };

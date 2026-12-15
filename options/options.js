@@ -51,7 +51,7 @@ document.getElementById("export").addEventListener("click", async () => {
   const blob = new Blob([JSON.stringify(json, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = `timer-manager-${new Date().toISOString().slice(0, 10)}.json`;
+  a.download = `time-manager-${new Date().toISOString().slice(0, 10)}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   dataStatus.textContent = "Exported.";
@@ -61,7 +61,7 @@ document.getElementById("importFile").addEventListener("change", async (e) => {
   const file = e.target.files[0];
   e.target.value = "";
   if (!file) return;
-  if (!confirm("Importing replaces all current Timer Manager data. Continue?")) return;
+  if (!confirm("Importing replaces all current Time Manager data. Continue?")) return;
   try {
     const json = JSON.parse(await file.text());
     await send("importData", { json });

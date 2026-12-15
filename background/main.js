@@ -1,4 +1,4 @@
-// Timer Manager background event page.
+// Time Manager background event page.
 // Tracks active time per platform, enforces daily limits and blocks,
 // manages "Finish current media" grace, and keeps the toolbar badge current.
 
@@ -33,7 +33,7 @@ let queue = Promise.resolve();
 /** Run `fn` after init, one at a time, so state changes never interleave. */
 function run(fn) {
   const p = queue.then(() => ready).then(fn);
-  queue = p.catch((e) => console.error("[Timer Manager]", e));
+  queue = p.catch((e) => console.error("[Time Manager]", e));
   return p;
 }
 
