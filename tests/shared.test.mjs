@@ -85,7 +85,7 @@ test("totals and rollup", () => {
     months: { "2026-02": { youtube: 7 } },
   };
   const t = totals(data.days, data.months, "2026-12-15", 1);
-  assert.deepEqual(t.youtube, { today: 100, week: 150, year: 182 });
+  assert.deepEqual(t.youtube, { today: 100, week: 150, month: 175, year: 182 });
   rollup(data, "2026-12-15", 400);
   assert.ok(!("2025-01-01" in data.days));
   assert.equal(data.months["2025-01"].youtube, 1000);

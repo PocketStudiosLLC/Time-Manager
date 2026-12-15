@@ -7,13 +7,12 @@ export const SCHEMA_VERSION = 1;
 export const DEFAULT_SETTINGS = {
   resetHour: 0,        // day boundary, local hour 0–23
   weekStart: 1,        // 0 = Sunday, 1 = Monday
-  idleSec: 60,         // idle threshold for foreground time
   countAudio: true,    // count background tabs that are playing audio
-  warn5: true,         // in-page toast at 5 minutes left
   friction: true,      // 10 s confirm when loosening a rule on a locked site
   graceMax: 5,         // "Finish current media" uses per site per day (0–5)
   trackPrivate: false, // track private windows
   excluded: [],        // platform keys never tracked
+  hidden: [],          // platform keys tracked but not listed in the popup
 };
 
 const data = {
@@ -21,7 +20,7 @@ const data = {
   months: {},     // { "YYYY-MM": { platformKey: seconds } }
   sites: {},      // { platformKey: { name, favicon, lastSeen } }
   rules: {},      // { platformKey: { dailyLimitSec, blocked, updatedAt } }
-  lockState: {},  // { platformKey: { date, graceCount, grace, warned } }
+  lockState: {},  // { platformKey: { date, graceCount, grace } }
   settings: { ...DEFAULT_SETTINGS },
 };
 

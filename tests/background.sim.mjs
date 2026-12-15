@@ -219,5 +219,18 @@ await msg({ type: "importData", json: exported });
 assert.ok((await site("youtube")).year > 3600, "import restores history");
 console.log("ok  export / import");
 
+// 11. Hiding a site keeps tracking it; idle and warning settings are gone
+let st = await msg({ type: "setSettings", patch: { hidden: ["youtube", "youtube"], idleSec: 5, warn5: true } });
+assert.deepEqual(st.hidden, ["youtube"]);
+assert.ok(!("idleSec" in st) && !("warn5" in st), "removed settings are dropped");
+const before = (await site("youtube")).today;
+await advance(120);
+assert.ok((await site("youtube")).today > before, "hidden site still tracked");
+assert.ok((await site("youtube")).month >= (await site("youtube")).week - 7 * 86400, "month total present");
+st = await msg({ type: "setSettings", patch: { hidden: [] } });
+assert.deepEqual(st.hidden, []);
+assert.ok(!("warn" in lastSync(1)), "no warning flag in sync");
+console.log("ok  hidden sites keep tracking");
+
 console.log("\nall background scenarios passed");
 process.exit(0);

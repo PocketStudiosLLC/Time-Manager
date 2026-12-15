@@ -40,7 +40,7 @@ let replies = {};
 const base = {
   tracked: true, key: "youtube", name: "YouTube", blocked: false, limitSec: 3600,
   remainingMs: 150, counting: true, locked: false, graceHere: false, graceCapAt: null,
-  graceLeft: 5, graceMax: 5, warn: false, resetAt: Date.now() + 3600e3,
+  graceLeft: 5, graceMax: 5, resetAt: Date.now() + 3600e3,
 };
 w.browser = {
   runtime: {

@@ -6,6 +6,12 @@
   <title>Time Manager Settings</title>
   <link rel="stylesheet" href="../shared/theme.css">
   <link rel="stylesheet" href="../shared/page.css">
+  <style>
+    .hiddenList { list-style: none; margin: 0 0 12px; padding: 0; }
+    .hiddenList li { display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 8px 0; border-bottom: 1px solid var(--border); }
+    .hiddenList li:last-child { border-bottom: 0; }
+  </style>
 </head>
 <body>
   <header class="band">
@@ -34,10 +40,6 @@
 
       <section class="panel">
         <h2>Tracking</h2>
-        <label class="field">
-          <span>Stop counting after I'm idle for <small class="muted">(seconds, 15–3600)</small></span>
-          <input type="number" name="idleSec" min="15" max="3600" step="5">
-        </label>
         <label class="check">
           <input type="checkbox" name="countAudio">
           <span>Count background tabs that are playing audio <small class="muted">(e.g. YouTube Music in another tab)</small></span>
@@ -54,10 +56,6 @@
 
       <section class="panel">
         <h2>Limits</h2>
-        <label class="check">
-          <input type="checkbox" name="warn5">
-          <span>Show a warning 5 minutes before a limit</span>
-        </label>
         <label class="field">
           <span>"Finish current media" uses per site per day</span>
           <select name="graceMax">
@@ -74,6 +72,14 @@
 
       <p class="status" id="status" role="status"></p>
     </form>
+
+    <section class="panel">
+      <h2>Hidden sites</h2>
+      <p class="muted">Sites you hid from the popup. Their time is still counted.</p>
+      <ul class="hiddenList" id="hiddenList"></ul>
+      <p class="muted" id="hiddenEmpty">No hidden sites. Use the &times; on a site in the popup to hide it.</p>
+      <button class="btn" id="showHidden" type="button" hidden>Show all hidden sites</button>
+    </section>
 
     <section class="panel">
       <h2>Your data</h2>

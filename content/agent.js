@@ -146,7 +146,6 @@
   let locked = false;
   let grace = null;       // { el, itemKey, src, href, capAt, ad }
   let deadlineTimer = null;
-  let warnTimer = null;
   let enforceTimer = null;
   let graceTimer = null;
   let pendingGrace = false; // requestGrace in flight; its sync may arrive first
@@ -158,7 +157,6 @@
   function applySync(s) {
     state = s;
     clearTimeout(deadlineTimer);
-    clearTimeout(warnTimer);
     if (!s || !s.tracked || s.blocked) { stopGrace(); unlock(); return; }
 
     if (s.locked && s.graceHere) {
@@ -174,11 +172,6 @@
 
     if (s.limitSec && !s.locked && s.counting && s.remainingMs != null) {
       deadlineTimer = setTimeout(onDeadline, Math.max(0, s.remainingMs));
-      if (s.warn) {
-        const until = s.remainingMs - 300000;
-        if (until > 0) warnTimer = setTimeout(maybeWarn, until);
-        else if (s.remainingMs > 0) maybeWarn();
-      }
     }
     if (locked) renderOverlay();
   }
@@ -186,13 +179,6 @@
   function onDeadline() {
     lock();              // lock at the exact second; background confirms
     send("limitReached");
-  }
-
-  function maybeWarn() {
-    if (document.visibilityState !== "visible" || locked) return;
-    const left = Math.max(1, Math.round((state?.remainingMs ?? 300000) / 60000));
-    showToast(`${Math.min(5, left)} minute${left === 1 ? "" : "s"} left on ${state?.name || "this site"} today.`);
-    send("warned");
   }
 
   browser.runtime.onMessage.addListener((msg) => {
@@ -531,24 +517,6 @@
     if (el) silence(el);
     lock();
     send("graceEnded", { reason });
-  }
-
-  // ---------- toast ----------
-
-  function showToast(text) {
-    const host = document.createElement("time-manager-toast");
-    host.style.cssText = "all: initial !important; position: fixed !important; left: 50% !important; bottom: 24px !important; transform: translateX(-50%) !important; z-index: 2147483647 !important;";
-    const root = host.attachShadow({ mode: "closed" });
-    root.append(
-      h("style", { text: `
-        .t { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-radius: 12px;
-             background: ${COLORS.ink}; color: #EEF0F3; border: 1px solid ${COLORS.track};
-             font: 500 14px Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-             box-shadow: 0 12px 24px rgba(0,0,0,.35); max-width: calc(100vw - 32px); }
-        .dot { width: 10px; height: 10px; border-radius: 50%; background: ${COLORS.ring}; flex: none; }` }),
-      h("div", { class: "t", role: "status" }, h("span", { class: "dot" }), h("span", { text })));
-    document.documentElement.appendChild(host);
-    setTimeout(() => host.remove(), 6000);
   }
 
   // ---------- start ----------

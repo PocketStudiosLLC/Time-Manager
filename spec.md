@@ -4,7 +4,7 @@
 
 ## 1. Summary
 
-Time Manager is a Firefox extension that tracks how much time you spend on each website and lets you set a **daily limit** or a **block** per site. Its icon sits in the Firefox toolbar, where ad blockers show their blocked-ads count. A badge on the icon shows time on the current site. Clicking the icon opens a popup with your most-visited sites (YouTube, YouTube Music, Wikipedia, and so on) and each site's **daily, weekly, and yearly** time.
+Time Manager is a Firefox extension that tracks how much time you spend on each website and lets you set a **daily limit** or a **block** per site. Its icon sits in the Firefox toolbar, where ad blockers show their blocked-ads count. A badge on the icon shows time on the current site. Clicking the icon opens a popup with the sites you've visited, most-used first, and each site's **daily, weekly, and monthly** time.
 
 When a site's daily limit runs out, the page turns gray and a centered "Time's up" dialog appears with two buttons:
 
@@ -100,28 +100,27 @@ The popup is about 360 × up to 560 px and scrolls internally.
 ┌──────────────────────────────────────┐
 │ ◷ Time Manager        Today 3h 12m  │  ← navy header (#1F1D3A)
 ├──────────────────────────────────────┤
-│ [Today] [Week] [Year]   sort ▾       │  ← segmented control (sort key)
-├──────────────────────────────────────┤
-│ ▶ YouTube                 ◔ 47m / 1h │  ← favicon, name, ring/limit
-│   Today 47m   Week 6h 10m  Year 212h │
+│ ▶ YouTube               ◔ 47m / 1h × │  ← favicon, name, ring/limit, hide
+│   47m day / 6h 10m week / 30h month  │  ← one compact usage line
 │   ▓▓▓▓▓▓▓▓▓▓▓▓▓░░░░░  78%            │  ← progress (only if limit)
 │   [ Daily limit: 1h ▾ ]   [ Block ]  │
 ├──────────────────────────────────────┤
-│ ♫ YouTube Music                      │
-│   Today 1h 2m  Week 5h 40m Year 98h  │
+│ ♫ YouTube Music                    × │
+│   1h 2m day / 5h 40m week / 22h month│
 │   [ Set daily limit ▾ ]   [ Block ]  │
 ├──────────────────────────────────────┤
-│ W Wikipedia  …                       │
+│ R Reddit  …                          │
 ├──────────────────────────────────────┤
 │ Show all sites (23) ›      ⚙ Settings │
 └──────────────────────────────────────┘
 ```
 
 ### 4.1 Site list
-- Shows the **top 8 sites** sorted by the selected period (default: Week). "Show all" expands the full list and adds a search box.
+- Shows the **top 8 sites**, sorted by today's time, then this week's, then this month's. There are no sort tabs. "Show all" expands the full list and adds a search box.
+- Only sites you have actually visited in Firefox are listed (plus any site with a limit or block). Nothing is pre-filled.
 - The site of the current tab is always pinned at the top, even if it isn't in the top 8, so you can limit it on the spot.
-- Before much history exists, YouTube, YouTube Music, and Wikipedia are listed with zero time, so limits can be set ahead of time.
-- Each card shows the favicon (`tab.favIconUrl` cached in storage, falling back to a letter avatar), the display name, and the **Today / This week / This year** totals.
+- Each card shows the favicon (`tab.favIconUrl` cached in storage, falling back to a letter avatar), the display name, and one compact line: `47m day / 6h 10m week / 30h month`.
+- **Hide (×, top right of each card):** removes a site that isn't worth watching from the popup. Its time is **still tracked**, and any limit or block on it still applies. Hidden sites are listed in Settings, where they can be shown again one at a time or all at once. Stored in `settings.hidden`.
 - Time format: `<1m` → `45s`; `<1h` → `47m`; `<100h` → `6h 10m`; otherwise `212h`.
 
 ### 4.2 Controls under each site
@@ -131,19 +130,19 @@ The popup is about 360 × up to 560 px and scrolls internally.
 
 ### 4.3 Settings page (`options_ui`)
 - Day reset time (default 00:00 local) and first day of the week (default Monday).
-- Idle threshold (default 60 s) and "Count background audio" (default on).
-- 5-minute warning (in-page toast, default on).
+- "Count background audio" (default on). The idle threshold is fixed at 1 minute and is not a setting.
 - Loosening friction (default on).
 - "Finish current media" uses per site per day: Off, or 1–5 (default **5**).
 - Track private windows (default off).
 - Excluded sites (never tracked).
+- Hidden sites: a list with **Show** per site and **Show all hidden sites**.
 - Data: export JSON, import JSON, delete all data.
 
 ## 5. Time Tracking
 
 ### 5.1 What counts as "time on a site"
 A site is **active** at a given moment if **either**:
-1. Its tab is the active tab of the focused Firefox window **and** the user is not idle (`browser.idle`, threshold from Settings), **or**
+1. Its tab is the active tab of the focused Firefox window **and** the user is not idle (`browser.idle`, fixed 60 s threshold), **or**
 2. Any tab of that site is **playing media audibly** (`tab.audible === true`, or the content script reports a playing media element). This covers YouTube Music or Spotify playing in a background tab, and a video playing while the user sits still.
 
 - Time is counted **once per site** per second, even when several tabs of the same site are open or playing.
@@ -191,14 +190,13 @@ Accounting uses **timestamp segments**, not tick counting, so that background su
     "youtube": {
       "date": "2026-12-15",
       "graceCount": 2,            // "Finish current media" uses today (max settings.graceMax)
-      "grace": { "tabId": 12, "startedAt": 1765800000000, "capAt": 1765800900000 },  // or null
-      "warned": true              // 5-minute warning already shown
+      "grace": { "tabId": 12, "startedAt": 1765800000000, "capAt": 1765800900000 }  // or null
     }
   },
-  "settings": { "resetHour": 0, "weekStart": 1, "idleSec": 60, "countAudio": true, "...": "..." }
+  "settings": { "resetHour": 0, "weekStart": 1, "countAudio": true, "hidden": ["github"], "...": "..." }
 }
 ```
-- **Today** = today's day key. **Week** = sum of the days since the week start. **Year** = the calendar year to date (days plus months).
+- **Today** = today's day key. **Week** = sum of the days since the week start. **Month** = the calendar month to date. **Year** = the calendar year to date (days plus months).
 - "Locked" is never stored. It is derived: a site is locked when today's usage ≥ its daily limit. Raising or removing the limit therefore unlocks immediately.
 - Only changed keys are written, after each state change and at every 1-minute checkpoint.
 
@@ -267,7 +265,7 @@ On lock, the content script:
 
 ### 6.4 Block
 - When a site is **blocked**, the background sends the tab to the extension page `blocked/blocked.html?site=<key>&from=<url>` with `tabs.update`. This happens on `webNavigation.onBeforeNavigate` for top-level navigations, and on every reconcile for tabs already open on the site. It uses the same platform resolver as tracking, so `music.youtube.com` and `youtube.com` are blocked independently. That is why this is used instead of `declarativeNetRequest`, whose domain matching would also catch subdomains.
-- `blocked.html` uses the same navy and lavender design: "YouTube is blocked." It shows today's, this week's, and this year's time, a **Close tab** button, and an **Unblock** link with the 10-second friction from §4.2. After unblocking, it returns to the original URL.
+- `blocked.html` uses the same navy and lavender design: "YouTube is blocked." It shows today's, this week's, and this month's time, a **Close tab** button, and an **Unblock** link with the 10-second friction from §4.2. After unblocking, it returns to the original URL.
 - Time is not tracked on blocked pages.
 
 ### 6.5 Day rollover
@@ -310,9 +308,8 @@ Time-Manager/
 | Message | Direction | Payload → reply |
 |---|---|---|
 | `hello` | C→B | — → sync state |
-| `sync` | B→C | `{tracked, key, name, blocked, limitSec, remainingMs, counting, locked, graceHere, graceCapAt, graceLeft, graceMax, warn, resetAt}` |
+| `sync` | B→C | `{tracked, key, name, blocked, limitSec, remainingMs, counting, locked, graceHere, graceCapAt, graceLeft, graceMax, resetAt}` |
 | `limitReached` | C→B | — |
-| `warned` | C→B | — |
 | `requestGrace` | C→B | `{remainingSec, ad}` → `{granted, capAt, reason?}` |
 | `graceAdjust` | C→B | `{remainingSec}` → `{ok, capAt}` (YouTube, after an ad) |
 | `graceEnded` | C→B | `{reason: "ended" \| "itemChanged" \| "navigated" \| "cap" \| "lost"}` |
@@ -346,7 +343,7 @@ Time-Manager/
 ## 10. Acceptance Criteria
 
 1. The icon appears in the toolbar and can be pinned. The badge shows today's time on the current tracked site within 60 s of opening it.
-2. The popup lists the top sites with correct Today, Week, and Year totals. After watching 10 min of YouTube, Today increases by 10 min ±5 s.
+2. The popup lists the top sites with correct day, week, and month totals. After watching 10 min of YouTube, Today increases by 10 min ±5 s.
 3. YouTube Music playing in a background tab while the user reads Wikipedia adds time to **both** sites.
 4. Two YouTube tabs playing at once add **1×** time, not 2×.
 5. With a 1h limit on YouTube, the page grays out and shows the modal at **60:00 ±1 s** of tracked time, and media pauses at the same moment.
@@ -356,7 +353,7 @@ Time-Manager/
 9. "Finish current media" works **5 times** per site per day. The sixth lock shows only **Close tab**, with the note "You've used all 5 'finish' extensions today."
 10. **Close tab** closes only that tab.
 11. **Block** redirects every navigation to the site, including already-open tabs, to `blocked.html`. Unblocking (after the friction countdown) restores access.
-12. At the reset time, locks and grace counts clear and the Today totals start at 0, while the Week and Year totals keep the previous day.
+12. At the reset time, locks and grace counts clear and the Today totals start at 0, while the week and month totals keep the previous day.
 13. Light and dark popups use the tokens from §3.1, and the icon matches §3.2.
 14. A YouTube video embedded on another site adds no time to YouTube.
 

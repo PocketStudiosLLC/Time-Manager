@@ -5,7 +5,7 @@
 A Firefox extension by **Pocket Studios LLC** that shows how much time you spend on each site and lets you set daily limits.
 
 - **Toolbar badge:** today's time on the current site, or the time left when the site has a limit.
-- **Popup:** your top sites (YouTube, YouTube Music, Wikipedia, …) with **today**, **this week** and **this year** totals.
+- **Popup:** the sites you visit, with one line per site: `47m day / 6h 10m week / 30h month`. Hide sites you don't care about with the × (they keep being tracked; unhide them in Settings).
 - **Daily limits:** when time runs out, the site grays out with a **Time's up** dialog:
   - **Close tab**
   - **Finish current video/song**: keeps playing until the current item ends, then locks again. Up to 5 times per site per day.

@@ -19,13 +19,8 @@
     <button class="btn primary" id="grant" type="button">Allow access</button>
   </div>
 
-  <div class="toolbar">
-    <div class="seg" role="tablist" aria-label="Sort by">
-      <button type="button" role="tab" data-sort="today">Today</button>
-      <button type="button" role="tab" data-sort="week">Week</button>
-      <button type="button" role="tab" data-sort="year">Year</button>
-    </div>
-    <input type="search" id="search" placeholder="Search sites" hidden aria-label="Search sites">
+  <div class="toolbar" id="toolbar" hidden>
+    <input type="search" id="search" placeholder="Search sites" aria-label="Search sites">
   </div>
 
   <main id="list" aria-live="polite"></main>

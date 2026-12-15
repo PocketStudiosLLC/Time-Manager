@@ -56,20 +56,22 @@ export function weekDays(today, weekStart = 1) {
 export function totals(days, months, today, weekStart = 1) {
   const res = {};
   const add = (key, field, sec) => {
-    res[key] ??= { today: 0, week: 0, year: 0 };
+    res[key] ??= { today: 0, week: 0, month: 0, year: 0 };
     res[key][field] += sec;
   };
   const year = today.slice(0, 4);
+  const month = today.slice(0, 7);
   const week = new Set(weekDays(today, weekStart));
   for (const [day, bucket] of Object.entries(days || {})) {
     for (const [key, sec] of Object.entries(bucket)) {
       if (day === today) add(key, "today", sec);
       if (week.has(day)) add(key, "week", sec);
+      if (day.startsWith(month)) add(key, "month", sec);
       if (day.startsWith(year)) add(key, "year", sec);
     }
   }
-  for (const [month, bucket] of Object.entries(months || {})) {
-    if (!month.startsWith(year)) continue;
+  for (const [m, bucket] of Object.entries(months || {})) {
+    if (!m.startsWith(year)) continue;
     for (const [key, sec] of Object.entries(bucket)) add(key, "year", sec);
   }
   return res;

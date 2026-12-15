@@ -8,6 +8,7 @@ import { dayKey, nextReset, splitByDay, totals, rollup } from "../shared/days.js
 import { formatBadge } from "../shared/format.js";
 
 const CHECKPOINT_MIN = 1;
+const IDLE_SEC = 60;                 // stop counting foreground time after 1 min idle
 const MAX_SEGMENT_MS = 150 * 1000;   // longer means we were asleep/suspended
 const SLEEP_CREDIT_MS = 60 * 1000;   // credit at most one checkpoint period then
 const GRACE_BUFFER_MS = 120 * 1000;  // hard cap = media remaining + 2 min
@@ -41,8 +42,8 @@ async function init() {
   data = await load();
   const s = await browser.storage.session.get("segments");
   segments = s.segments || {};
-  browser.idle.setDetectionInterval(Math.max(15, data.settings.idleSec));
-  idleState = await browser.idle.queryState(Math.max(15, data.settings.idleSec));
+  browser.idle.setDetectionInterval(IDLE_SEC);
+  idleState = await browser.idle.queryState(IDLE_SEC);
   const wins = await browser.windows.getAll();
   focusedWindowId = wins.find((w) => w.focused)?.id ?? browser.windows.WINDOW_ID_NONE;
   currentDay = today();
@@ -99,7 +100,7 @@ function lockInfo(key, now = Date.now()) {
   const t = today(now);
   let ls = data.lockState[key];
   if (!ls || ls.date !== t) {
-    ls = data.lockState[key] = { date: t, graceCount: 0, grace: null, warned: false };
+    ls = data.lockState[key] = { date: t, graceCount: 0, grace: null };
     markDirty("lockState");
   }
   return ls;
@@ -226,7 +227,6 @@ function buildSync(tabId, p, active, now) {
     graceCapAt: graceHere ? ls.grace.capAt : null,
     graceLeft: Math.max(0, data.settings.graceMax - ls.graceCount),
     graceMax: data.settings.graceMax,
-    warn: !!(data.settings.warn5 && r?.dailyLimitSec && !ls.warned),
     resetAt: nextReset(now, data.settings.resetHour),
   };
 }
@@ -390,6 +390,7 @@ async function statsPayload() {
       favicon: data.sites[key]?.favicon || null,
       today: tot[key]?.today || 0,
       week: tot[key]?.week || 0,
+      month: tot[key]?.month || 0,
       year: tot[key]?.year || 0,
       dailyLimitSec: r?.dailyLimitSec || null,
       blocked: !!r?.blocked,
@@ -415,11 +416,6 @@ const handlers = {
   },
 
   async limitReached() { await reconcile(); },
-
-  async warned(msg, sender) {
-    const p = await senderPlatform(sender);
-    if (p) { lockInfo(p.key).warned = true; markDirty("lockState"); await persist(); }
-  },
 
   async requestGrace(msg, sender) {
     const now = Date.now();
@@ -491,13 +487,13 @@ const handlers = {
     const s = { ...data.settings, ...patch };
     s.resetHour = Math.min(23, Math.max(0, Math.floor(Number(s.resetHour) || 0)));
     s.weekStart = Number(s.weekStart) === 0 ? 0 : 1;
-    s.idleSec = Math.min(3600, Math.max(15, Math.floor(Number(s.idleSec) || 60)));
+    delete s.idleSec; delete s.warn5;
     s.graceMax = Math.min(5, Math.max(0, Math.floor(Number(s.graceMax) || 0)));
     s.excluded = Array.isArray(s.excluded) ? s.excluded.map((x) => String(x).trim().toLowerCase()).filter(Boolean) : [];
+    s.hidden = Array.isArray(s.hidden) ? [...new Set(s.hidden.map(String))] : [];
     if (s.resetHour !== data.settings.resetHour) checkpointSegments(Date.now());
     data.settings = s;
     markDirty("settings");
-    browser.idle.setDetectionInterval(s.idleSec);
     currentDay = today();
     scheduleRollover();
     lastSent.clear();

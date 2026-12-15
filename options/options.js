@@ -9,14 +9,39 @@ for (let h = 0; h < 24; h++) {
   resetSel.append(new Option(label, String(h)));
 }
 
+let hiddenSites = [];
+const hiddenList = document.getElementById("hiddenList");
+
+function renderHidden(stats) {
+  const names = new Map(stats.sites.map((x) => [x.key, x.name]));
+  hiddenSites = stats.settings.hidden || [];
+  hiddenList.replaceChildren(...hiddenSites.map((key) => {
+    const li = document.createElement("li");
+    const name = document.createElement("span");
+    name.textContent = names.get(key) || key;
+    const btn = document.createElement("button");
+    btn.className = "btn"; btn.type = "button"; btn.textContent = "Show";
+    btn.addEventListener("click", () => setHidden(hiddenSites.filter((k) => k !== key)));
+    li.append(name, btn);
+    return li;
+  }));
+  document.getElementById("hiddenEmpty").hidden = hiddenSites.length > 0;
+  document.getElementById("showHidden").hidden = hiddenSites.length < 2;
+}
+
+async function setHidden(hidden) {
+  await send("setSettings", { patch: { hidden } });
+  renderHidden(await send("getStats"));
+}
+
+document.getElementById("showHidden").addEventListener("click", () => setHidden([]));
+
 function fill(s) {
   form.resetHour.value = String(s.resetHour);
   form.weekStart.value = String(s.weekStart);
-  form.idleSec.value = String(s.idleSec);
   form.countAudio.checked = s.countAudio;
   form.trackPrivate.checked = s.trackPrivate;
   form.excluded.value = (s.excluded || []).join("\n");
-  form.warn5.checked = s.warn5;
   form.graceMax.value = String(s.graceMax);
   form.friction.checked = s.friction;
 }
@@ -25,11 +50,9 @@ function read() {
   return {
     resetHour: Number(form.resetHour.value),
     weekStart: Number(form.weekStart.value),
-    idleSec: Number(form.idleSec.value),
     countAudio: form.countAudio.checked,
     trackPrivate: form.trackPrivate.checked,
     excluded: form.excluded.value.split(/[\n,]/).map((x) => x.trim().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "")).filter(Boolean),
-    warn5: form.warn5.checked,
     graceMax: Number(form.graceMax.value),
     friction: form.friction.checked,
   };
@@ -40,7 +63,7 @@ form.addEventListener("input", () => {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => {
     const s = await send("setSettings", { patch: read() });
-    if (document.activeElement !== form.excluded && document.activeElement !== form.idleSec) fill(s);
+    if (document.activeElement !== form.excluded) fill(s);
     status.textContent = "Saved.";
     setTimeout(() => { status.textContent = ""; }, 1500);
   }, 400);
@@ -65,7 +88,8 @@ document.getElementById("importFile").addEventListener("change", async (e) => {
   try {
     const json = JSON.parse(await file.text());
     await send("importData", { json });
-    fill((await send("getStats")).settings);
+    const st = await send("getStats");
+    fill(st.settings); renderHidden(st);
     dataStatus.textContent = "Imported.";
   } catch (err) {
     dataStatus.textContent = `Import failed: ${err.message}`;
@@ -75,8 +99,9 @@ document.getElementById("importFile").addEventListener("change", async (e) => {
 document.getElementById("delete").addEventListener("click", async () => {
   if (!confirm("Delete all tracked time, limits and settings? This can't be undone.")) return;
   await send("deleteAll");
-  fill((await send("getStats")).settings);
+  const st = await send("getStats");
+  fill(st.settings); renderHidden(st);
   dataStatus.textContent = "All data deleted.";
 });
 
-send("getStats").then((s) => fill(s.settings));
+send("getStats").then((s) => { fill(s.settings); renderHidden(s); });

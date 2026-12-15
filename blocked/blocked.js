@@ -16,7 +16,7 @@ async function load() {
   $("name2").textContent = name;
   $("today").textContent = formatDuration(site?.today);
   $("week").textContent = formatDuration(site?.week);
-  $("year").textContent = formatDuration(site?.year);
+  $("month").textContent = formatDuration(site?.month);
   // Already unblocked (e.g. from the popup): go back.
   if (site && !site.blocked && /^https?:/.test(from)) location.replace(from);
   return stats;

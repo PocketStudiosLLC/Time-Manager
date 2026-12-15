@@ -1,11 +1,6 @@
 import { formatDuration, parseLimit } from "../shared/format.js";
 
 const PRESETS = [15, 30, 45, 60, 90, 120, 180].map((m) => m * 60);
-const DEFAULT_SITES = [
-  { key: "youtube", name: "YouTube" },
-  { key: "youtube-music", name: "YouTube Music" },
-  { key: "wikipedia", name: "Wikipedia" },
-];
 const TOP_N = 8;
 const FRICTION_SEC = 10;
 
@@ -13,29 +8,26 @@ const $ = (sel) => document.querySelector(sel);
 const list = $("#list");
 
 let stats = null;
-let sort = "week";
 let showAll = false;
 let query = "";
 const editors = new Map(); // key -> { mode: "custom" | "confirm", ... }
 let renderedSig = "";
 
-try { sort = localStorage.getItem("tm.sort") || "week"; } catch { /* storage unavailable */ }
-
 const send = (type, extra = {}) => browser.runtime.sendMessage({ type, ...extra });
 
 // ---------- data ----------
 
+/** Sites you've actually visited (or set a rule for). Hidden sites are still tracked, just not listed. */
+function listedSites() {
+  const hidden = new Set(stats.settings.hidden || []);
+  return stats.sites.filter((s) => !hidden.has(s.key)
+    && (s.year > 0 || s.dailyLimitSec || s.blocked || s.key === stats.currentKey));
+}
+
 function visibleSites() {
   if (!stats) return [];
-  let sites = stats.sites.slice();
-  for (const d of DEFAULT_SITES) {
-    if (sites.length >= 3) break;
-    if (!sites.some((s) => s.key === d.key)) {
-      sites.push({ ...d, favicon: null, today: 0, week: 0, year: 0, dailyLimitSec: null,
-        blocked: false, remainingSec: null, locked: false, graceCount: 0 });
-    }
-  }
-  sites.sort((a, b) => b[sort] - a[sort] || b.year - a.year || a.name.localeCompare(b.name));
+  let sites = listedSites();
+  sites.sort((a, b) => b.today - a.today || b.week - a.week || b.month - a.month || a.name.localeCompare(b.name));
   if (query) {
     const q = query.toLowerCase();
     sites = sites.filter((s) => s.name.toLowerCase().includes(q) || s.key.includes(q));
@@ -120,12 +112,13 @@ function card(site) {
       el("span", { class: "name", title: site.key }, site.name),
       isCur ? el("span", { class: "tag" }, "This tab") : null,
       label ? el("span", { class: "limitTxt", "data-f": "label" }, site.dailyLimitSec ? ring(frac) : null, label) : null,
+      el("button", { type: "button", class: "hide", title: `Hide ${site.name}`, "aria-label": `Hide ${site.name}`,
+        onclick: () => hideSite(site.key) }, "\u00D7"),
     ),
-    el("div", { class: "stats" },
-      ...[["today", "Today"], ["week", "This week"], ["year", "This year"]].map(([k, name]) =>
-        el("div", { class: sort === k ? "stat sel" : "stat" },
-          el("span", { class: "k" }, name),
-          el("span", { class: "v", "data-f": k }, formatDuration(site[k]))))),
+    el("p", { class: "usage" },
+      ...[["today", "day"], ["week", "week"], ["month", "month"]].flatMap(([k, name], i) => [
+        i ? el("span", { class: "sep" }, " / ") : null,
+        el("strong", { "data-f": k }, formatDuration(site[k])), ` ${name}`])),
     site.dailyLimitSec ? [
       el("div", { class: "bar", role: "progressbar", "aria-valuemin": 0, "aria-valuemax": 100,
         "aria-valuenow": Math.round(Math.min(1, frac) * 100), "aria-label": "Daily limit used" },
@@ -172,11 +165,10 @@ function confirmEditor(site, ed) {
 function render() {
   const sites = visibleSites();
   $("#todayTotal").textContent = formatDuration(stats?.todayTotal || 0);
-  for (const b of document.querySelectorAll(".seg button")) b.setAttribute("aria-selected", String(b.dataset.sort === sort));
-  const total = stats ? Math.max(stats.sites.length, 3) : 0;
+  const total = stats ? listedSites().length : 0;
   $("#showAll").textContent = showAll ? "Show top sites" : `Show all sites (${total})`;
   $("#showAll").hidden = total <= TOP_N && !showAll;
-  $("#search").hidden = !showAll;
+  $("#toolbar").hidden = !showAll;
 
   list.replaceChildren(...(sites.length ? sites.map(card)
     : [el("p", { class: "empty" }, query ? "No sites match." : "Browse a little and your sites will show up here.")]));
@@ -184,7 +176,7 @@ function render() {
 }
 
 function signature(sites) {
-  return JSON.stringify([sort, showAll, query, [...editors.keys()],
+  return JSON.stringify([showAll, query, [...editors.keys()],
     sites.map((s) => [s.key, s.dailyLimitSec, s.blocked, s.remainingSec > 0, s.favicon])]);
 }
 
@@ -196,7 +188,7 @@ function refreshInPlace() {
   for (const site of sites) {
     const c = list.querySelector(`[data-key="${CSS.escape(site.key)}"]`);
     if (!c) continue;
-    for (const k of ["today", "week", "year"]) {
+    for (const k of ["today", "week", "month"]) {
       const v = c.querySelector(`[data-f="${k}"]`);
       if (v) v.textContent = formatDuration(site[k]);
     }
@@ -252,6 +244,13 @@ function requestLoosen(site, patch, text) {
   render();
 }
 
+async function hideSite(key) {
+  const hidden = [...new Set([...(stats.settings.hidden || []), key])];
+  stats.settings = await send("setSettings", { patch: { hidden } });
+  editors.delete(key);
+  render();
+}
+
 async function apply(key, patch) {
   stats = await send("setRule", { key, ...patch });
   render();
@@ -259,13 +258,6 @@ async function apply(key, patch) {
 
 // ---------- wiring ----------
 
-for (const b of document.querySelectorAll(".seg button")) {
-  b.addEventListener("click", () => {
-    sort = b.dataset.sort;
-    try { localStorage.setItem("tm.sort", sort); } catch { /* ignore */ }
-    render();
-  });
-}
 $("#showAll").addEventListener("click", () => { showAll = !showAll; if (!showAll) query = ""; $("#search").value = query; render(); });
 $("#search").addEventListener("input", (e) => { query = e.target.value.trim(); render(); });
 $("#settings").addEventListener("click", () => { browser.runtime.openOptionsPage(); window.close(); });
