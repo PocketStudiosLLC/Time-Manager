@@ -126,7 +126,7 @@ The popup is about 360 × up to 560 px and scrolls internally.
 ### 4.2 Controls under each site
 - **Daily limit:** two number boxes side by side, **hours** (0–24) and **minutes** (0–59). Type a value and press Enter or click away to save. Setting both to 0, or clearing them, removes the limit. Escape cancels the edit. Once a limit is set, a progress bar and remaining time appear.
 - **Block:** a toggle. A blocked site can't be opened at all (§6). The button turns into **Unblock** when active.
-- **Friction when loosening (anti-impulse):** making a rule stricter takes effect immediately. Making it looser (raising or removing a limit, or unblocking) on a site that is **currently locked** shows a confirmation with a 10-second countdown before the confirm button becomes active. This can be turned off in Settings.
+- **Friction when loosening (anti-impulse):** making a rule stricter takes effect immediately. Making a limit looser (raising or removing it) on a site that is **currently locked** shows a confirmation with a 10-second countdown before the confirm button becomes active. This can be turned off in Settings. **Unblocking has no countdown:** the popup unblocks at once, and the blocked page asks for a single confirm click.
 
 ### 4.3 Settings page (`options_ui`)
 - Day reset time (default 00:00 local) and first day of the week (default Monday).
@@ -265,7 +265,7 @@ On lock, the content script:
 
 ### 6.4 Block
 - When a site is **blocked**, the background sends the tab to the extension page `blocked/blocked.html?site=<key>&from=<url>` with `tabs.update`. This happens on `webNavigation.onBeforeNavigate` for top-level navigations, and on every reconcile for tabs already open on the site. It uses the same platform resolver as tracking, so `music.youtube.com` and `youtube.com` are blocked independently. That is why this is used instead of `declarativeNetRequest`, whose domain matching would also catch subdomains.
-- `blocked.html` uses the same navy and lavender design: "YouTube is blocked." It shows today's, this week's, and this month's time, a **Close tab** button, and an **Unblock** link with the 10-second friction from §4.2. After unblocking, it returns to the original URL.
+- `blocked.html` uses the same navy and lavender design: "YouTube is blocked." It shows today's, this week's, and this month's time, a **Close tab** button, and an **Unblock** link that asks "Unblock YouTube?" with an immediate **Unblock** button (no countdown). After unblocking, it returns to the original URL.
 - Time is not tracked on blocked pages.
 
 ### 6.5 Day rollover
@@ -352,7 +352,7 @@ Time-Manager/
 8. During grace, pausing the video for 20 min re-locks the page when the hard cap (`remaining + 2 min`) passes.
 9. "Finish current media" works **5 times** per site per day. The sixth lock shows only **Close tab**, with the note "You've used all 5 'finish' extensions today."
 10. **Close tab** closes only that tab.
-11. **Block** redirects every navigation to the site, including already-open tabs, to `blocked.html`. Unblocking (after the friction countdown) restores access.
+11. **Block** redirects every navigation to the site, including already-open tabs, to `blocked.html`. Unblocking restores access immediately.
 12. At the reset time, locks and grace counts clear and the Today totals start at 0, while the week and month totals keep the previous day.
 13. Light and dark popups use the tokens from §3.1, and the icon matches §3.2.
 14. A YouTube video embedded on another site adds no time to YouTube.

@@ -93,8 +93,7 @@ function card(site) {
   const blockBtn = el("button", {
     type: "button", class: site.blocked ? "btn active" : "btn",
     "aria-pressed": site.blocked ? "true" : "false",
-    onclick: () => site.blocked ? requestLoosen(site, { blocked: false }, `Unblock ${site.name}?`)
-      : apply(site.key, { blocked: true }),
+    onclick: () => apply(site.key, { blocked: !site.blocked }),
   }, site.blocked ? "Unblock" : "Block");
 
   const frac = site.dailyLimitSec ? site.today / site.dailyLimitSec : 0;

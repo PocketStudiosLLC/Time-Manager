@@ -24,26 +24,14 @@ async function load() {
 
 $("close").addEventListener("click", () => send("closeTab"));
 
-let timer;
-$("unblock").addEventListener("click", async () => {
-  const stats = await send("getStats");
-  if (!stats.settings.friction) return unblock();
+$("unblock").addEventListener("click", () => {
   $("unblock").hidden = true;
   $("confirm").hidden = false;
-  let left = 10;
-  $("yes").textContent = `Unblock (${left})`;
-  timer = setInterval(() => {
-    left -= 1;
-    $("yes").disabled = left > 0;
-    $("yes").textContent = left > 0 ? `Unblock (${left})` : "Unblock";
-    if (left <= 0) clearInterval(timer);
-  }, 1000);
+  $("yes").focus();
 });
 $("keep").addEventListener("click", () => {
-  clearInterval(timer);
   $("confirm").hidden = true;
   $("unblock").hidden = false;
-  $("yes").disabled = true;
 });
 $("yes").addEventListener("click", unblock);
 
