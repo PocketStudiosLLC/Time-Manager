@@ -1,6 +1,5 @@
-import { formatDuration, parseLimit } from "../shared/format.js";
+import { formatDuration } from "../shared/format.js";
 
-const PRESETS = [15, 30, 45, 60, 90, 120, 180].map((m) => m * 60);
 const TOP_N = 8;
 const FRICTION_SEC = 10;
 
@@ -10,7 +9,7 @@ const list = $("#list");
 let stats = null;
 let showAll = false;
 let query = "";
-const editors = new Map(); // key -> { mode: "custom" | "confirm", ... }
+const editors = new Map(); // key -> { mode: "confirm", ... }
 let renderedSig = "";
 
 const send = (type, extra = {}) => browser.runtime.sendMessage({ type, ...extra });
@@ -89,13 +88,7 @@ function card(site) {
   const label = limitLabel(site);
   const ed = editors.get(site.key);
 
-  const select = el("select", { "aria-label": `Daily limit for ${site.name}`, onchange: (e) => onLimitChange(site, e.target) },
-    el("option", { value: "", selected: true, hidden: true },
-      site.dailyLimitSec ? `Daily limit: ${formatDuration(site.dailyLimitSec)}` : "Set daily limit"),
-    ...PRESETS.map((s) => el("option", { value: String(s) }, formatDuration(s))),
-    el("option", { value: "custom" }, "Custom…"),
-    site.dailyLimitSec ? el("option", { value: "remove" }, "Remove limit") : null,
-  );
+  const limitBox = limitInputs(site);
 
   const blockBtn = el("button", {
     type: "button", class: site.blocked ? "btn active" : "btn",
@@ -127,28 +120,43 @@ function card(site) {
         el("span", { "data-f": "pct" }, `${Math.round(frac * 100)}%`),
         el("span", { "data-f": "left" }, site.remainingSec > 0 ? `${formatDuration(site.remainingSec)} left` : "Locked until reset")),
     ] : null,
-    el("div", { class: "ctrls" }, select, blockBtn),
-    ed?.mode === "custom" ? customEditor(site) : null,
+    el("div", { class: "ctrls" }, limitBox, blockBtn),
     ed?.mode === "confirm" ? confirmEditor(site, ed) : null,
   );
 }
 
-function customEditor(site) {
-  const input = el("input", { type: "text", placeholder: "h:mm, e.g. 1:15 or 45m", "aria-label": "Custom daily limit" });
-  const err = el("span", { class: "err", hidden: true }, "Enter a time like 1:15 or 45m.");
-  const save = () => {
-    const sec = parseLimit(input.value);
-    if (!sec || sec > 24 * 3600) { err.hidden = false; return; }
-    editors.delete(site.key);
+/** Hour and minute boxes. The limit is saved on Enter or when focus leaves both boxes; 0h 0m removes it. */
+function limitInputs(site) {
+  const cur = site.dailyLimitSec || 0;
+  const box = (name, value, max) => el("input", {
+    type: "number", inputmode: "numeric", min: 0, max, step: 1, class: "num", "data-f": name,
+    value: cur ? String(value) : "", placeholder: "0", "aria-label": `${name === "h" ? "Hours" : "Minutes"} for ${site.name}`,
+  });
+  const hours = box("h", Math.floor(cur / 3600), 24);
+  const mins = box("m", Math.floor((cur % 3600) / 60), 59);
+  const wrap = el("div", { class: "limit", title: "Daily limit" },
+    el("span", { class: "limitLbl" }, "Daily limit"),
+    hours, el("span", { class: "unit" }, "h"), mins, el("span", { class: "unit" }, "m"));
+
+  let done = false;
+  const commit = () => {
+    if (done) return;
+    done = true;
+    const h = Math.min(24, Math.max(0, Math.floor(Number(hours.value) || 0)));
+    const m = Math.min(59, Math.max(0, Math.floor(Number(mins.value) || 0)));
+    const sec = Math.min(24 * 3600, h * 3600 + m * 60) || null;
+    if (sec === (site.dailyLimitSec || null)) { render(); return; }
     changeLimit(site, sec);
   };
-  input.addEventListener("keydown", (e) => { if (e.key === "Enter") save(); if (e.key === "Escape") cancel(site.key); });
-  setTimeout(() => input.focus(), 0);
-  return el("div", {},
-    el("div", { class: "inline" }, input,
-      el("button", { type: "button", class: "btn primary", onclick: save }, "Save"),
-      el("button", { type: "button", class: "btn", onclick: () => cancel(site.key) }, "Cancel")),
-    err);
+  for (const inp of [hours, mins]) {
+    inp.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); commit(); }
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); done = true; render(); }
+    });
+    inp.addEventListener("focus", () => inp.select());
+  }
+  wrap.addEventListener("focusout", (e) => { if (!wrap.contains(e.relatedTarget)) commit(); });
+  return wrap;
 }
 
 function confirmEditor(site, ed) {
@@ -221,14 +229,6 @@ function editorBusy() {
 // ---------- actions ----------
 
 function cancel(key) { editors.delete(key); render(); }
-
-function onLimitChange(site, select) {
-  const v = select.value;
-  select.value = "";
-  if (v === "custom") { editors.set(site.key, { mode: "custom" }); render(); return; }
-  if (v === "remove") { changeLimit(site, null); return; }
-  if (v) changeLimit(site, Number(v));
-}
 
 function changeLimit(site, sec) {
   const loosening = site.dailyLimitSec && (sec == null || sec > site.dailyLimitSec);

@@ -103,11 +103,11 @@ The popup is about 360 × up to 560 px and scrolls internally.
 │ ▶ YouTube               ◔ 47m / 1h × │  ← favicon, name, ring/limit, hide
 │   47m day / 6h 10m week / 30h month  │  ← one compact usage line
 │   ▓▓▓▓▓▓▓▓▓▓▓▓▓░░░░░  78%            │  ← progress (only if limit)
-│   [ Daily limit: 1h ▾ ]   [ Block ]  │
+│   [Daily limit [ 1]h [ 0]m] [ Block ] │
 ├──────────────────────────────────────┤
 │ ♫ YouTube Music                    × │
 │   1h 2m day / 5h 40m week / 22h month│
-│   [ Set daily limit ▾ ]   [ Block ]  │
+│   [Daily limit [  ]h [  ]m] [ Block ] │
 ├──────────────────────────────────────┤
 │ R Reddit  …                          │
 ├──────────────────────────────────────┤
@@ -124,7 +124,7 @@ The popup is about 360 × up to 560 px and scrolls internally.
 - Time format: `<1m` → `45s`; `<1h` → `47m`; `<100h` → `6h 10m`; otherwise `212h`.
 
 ### 4.2 Controls under each site
-- **Set daily limit:** a dropdown with presets (15m, 30m, 45m, 1h, 1h 30m, 2h, 3h), **Custom…** (an h:mm input), and **Remove limit**. Once a limit is set, the button reads `Daily limit: 1h`, and a progress bar and remaining time appear.
+- **Daily limit:** two number boxes side by side, **hours** (0–24) and **minutes** (0–59). Type a value and press Enter or click away to save. Setting both to 0, or clearing them, removes the limit. Escape cancels the edit. Once a limit is set, a progress bar and remaining time appear.
 - **Block:** a toggle. A blocked site can't be opened at all (§6). The button turns into **Unblock** when active.
 - **Friction when loosening (anti-impulse):** making a rule stricter takes effect immediately. Making it looser (raising or removing a limit, or unblocking) on a site that is **currently locked** shows a confirmation with a 10-second countdown before the confirm button becomes active. This can be turned off in Settings.
 
