@@ -1,20 +1,20 @@
 body { width: 360px; max-height: 560px; display: flex; flex-direction: column; }
 
 .top {
-  display: flex; align-items: center; gap: 10px; padding: 12px 16px;
-  background: var(--brand-ink); color: #eef0f3;
+  display: flex; align-items: center; gap: 10px; padding: 12px 16px 4px;
+  background: var(--bg); color: var(--text);
 }
 .top img { border-radius: 7px; }
 .top h1 { font-size: 15px; font-weight: 700; margin: 0; flex: 1; letter-spacing: -0.01em; }
 .top .today { font-size: 13px; }
-.top .label { color: #a2a9b6; }
-.top strong { color: var(--ring-fill); font-weight: 700; }
+.top .label { color: var(--text-muted); }
+.top strong { color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; }
 .gear { display: grid; place-items: center; width: 30px; height: 30px; margin-right: -6px; padding: 0;
-  border: 0; border-radius: 8px; background: none; color: #a2a9b6; cursor: pointer; }
-.gear:hover { color: var(--ring-fill); background: rgba(255,255,255,.08); }
+  border: 0; border-radius: 8px; background: none; color: var(--text-muted); cursor: pointer; }
+.gear:hover { color: var(--text); background: var(--bg-subtle); }
 .gear:hover svg { transform: rotate(45deg); }
 .gear svg { transition: transform .25s ease; }
-.gear:focus-visible { outline: 2px solid var(--ring-fill); outline-offset: 1px; }
+.gear:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 .perm { margin: 12px 16px 0; padding: 12px; border-radius: var(--radius); background: var(--accent-soft);
   border: 1px solid var(--accent); font-size: 13px; }

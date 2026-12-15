@@ -98,7 +98,7 @@ The popup is about 360 × up to 560 px and scrolls internally.
 
 ```
 ┌──────────────────────────────────────┐
-│ ◷ Time Manager     Today 3h 12m  ⚙ │  ← navy header (#1F1D3A), gear = Settings
+│ ◷ Time Manager     Today 3h 12m  ⚙ │  ← header on the popup background, gear = Settings
 ├──────────────────────────────────────┤
 │ ▶ YouTube               ◔ 47m / 1h × │  ← favicon, name, ring/limit, hide
 │   47m day / 6h 10m week / 30h month  │  ← one compact usage line
