@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Site blocked</title>
+  <link rel="stylesheet" href="../shared/theme.css">
+  <link rel="stylesheet" href="blocked.css">
+</head>
+<body>
+  <main class="card" role="main">
+    <svg viewBox="0 0 108 108" width="88" height="88" aria-hidden="true">
+      <circle cx="54" cy="58" r="22" fill="none" stroke="#3B3970" stroke-width="8"/>
+      <circle cx="54" cy="58" r="22" fill="none" stroke="#A78BFA" stroke-width="8"/>
+      <g fill="none" stroke="#8B85FF" stroke-width="3" stroke-linecap="round">
+        <path d="M47,20H61 M54,20V27 M75,30L79,34 M42,46L66,70"/>
+      </g>
+    </svg>
+    <h1 id="title">This site is blocked</h1>
+    <p class="sub">You blocked it in Timer Manager.</p>
+    <div class="stats">
+      <div><span>Today</span><strong id="today">0m</strong></div>
+      <div><span>This week</span><strong id="week">0m</strong></div>
+      <div><span>This year</span><strong id="year">0m</strong></div>
+    </div>
+    <div class="actions">
+      <button class="btn primary" id="close" type="button">Close tab</button>
+    </div>
+    <div class="unblock">
+      <button class="link" id="unblock" type="button">Unblock</button>
+      <div id="confirm" hidden>
+        <p>Unblock <span id="name2"></span>? Take a moment to be sure.</p>
+        <button class="btn" id="keep" type="button">Keep it blocked</button>
+        <button class="btn" id="yes" type="button" disabled>Unblock (10)</button>
+      </div>
+    </div>
+  </main>
+  <script type="module" src="blocked.js"></script>
+</body>
+</html>

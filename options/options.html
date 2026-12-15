@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Timer Manager Settings</title>
+  <link rel="stylesheet" href="../shared/theme.css">
+  <link rel="stylesheet" href="../shared/page.css">
+</head>
+<body>
+  <header class="band">
+    <div class="wrap row">
+      <img src="../icons/icon.svg" alt="" width="36" height="36">
+      <h1>Timer Manager settings</h1>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <form id="form">
+      <section class="panel">
+        <h2>Days and weeks</h2>
+        <label class="field">
+          <span>New day starts at</span>
+          <select name="resetHour" id="resetHour"></select>
+        </label>
+        <label class="field">
+          <span>First day of the week</span>
+          <select name="weekStart">
+            <option value="1">Monday</option>
+            <option value="0">Sunday</option>
+          </select>
+        </label>
+      </section>
+
+      <section class="panel">
+        <h2>Tracking</h2>
+        <label class="field">
+          <span>Stop counting after I'm idle for <small class="muted">(seconds, 15–3600)</small></span>
+          <input type="number" name="idleSec" min="15" max="3600" step="5">
+        </label>
+        <label class="check">
+          <input type="checkbox" name="countAudio">
+          <span>Count background tabs that are playing audio <small class="muted">(e.g. YouTube Music in another tab)</small></span>
+        </label>
+        <label class="check">
+          <input type="checkbox" name="trackPrivate">
+          <span>Track private windows <small class="muted">(also allow Timer Manager in private windows in about:addons)</small></span>
+        </label>
+        <label class="field">
+          <span>Never track these sites <small class="muted">(one per line, e.g. github.com or wikipedia)</small></span>
+          <textarea name="excluded" rows="4" spellcheck="false"></textarea>
+        </label>
+      </section>
+
+      <section class="panel">
+        <h2>Limits</h2>
+        <label class="check">
+          <input type="checkbox" name="warn5">
+          <span>Show a warning 5 minutes before a limit</span>
+        </label>
+        <label class="field">
+          <span>"Finish current media" uses per site per day</span>
+          <select name="graceMax">
+            <option value="0">Off</option>
+            <option value="1">1</option><option value="2">2</option><option value="3">3</option>
+            <option value="4">4</option><option value="5">5</option>
+          </select>
+        </label>
+        <label class="check">
+          <input type="checkbox" name="friction">
+          <span>Wait 10 seconds before loosening a limit or unblocking while locked out</span>
+        </label>
+      </section>
+
+      <p class="status" id="status" role="status"></p>
+    </form>
+
+    <section class="panel">
+      <h2>Your data</h2>
+      <p class="muted">Everything stays on this computer. Nothing is sent anywhere.</p>
+      <div class="row gap">
+        <button class="btn" id="export" type="button">Export JSON</button>
+        <label class="btn" for="importFile">Import JSON</label>
+        <input type="file" id="importFile" accept="application/json,.json" hidden>
+        <button class="btn" id="delete" type="button">Delete all data</button>
+      </div>
+      <p class="status" id="dataStatus" role="status"></p>
+    </section>
+  </main>
+
+  <script type="module" src="options.js"></script>
+</body>
+</html>
