@@ -127,15 +127,21 @@ function card(site) {
 /** Hour and minute boxes. The limit is saved on Enter or when focus leaves both boxes; 0h 0m removes it. */
 function limitInputs(site) {
   const cur = site.dailyLimitSec || 0;
-  const box = (name, value, max) => el("input", {
-    type: "number", inputmode: "numeric", min: 0, max, step: 1, class: "num", "data-f": name,
-    value: cur ? String(value) : "", placeholder: "0", "aria-label": `${name === "h" ? "Hours" : "Minutes"} for ${site.name}`,
-  });
-  const hours = box("h", Math.floor(cur / 3600), 24);
-  const mins = box("m", Math.floor((cur % 3600) / 60), 59);
-  const wrap = el("div", { class: "limit", title: "Daily limit" },
+  // Plain text boxes (no spinner arrows) that only accept digits.
+  const box = (name, value) => {
+    const input = el("input", {
+      type: "text", inputmode: "numeric", maxlength: 2, autocomplete: "off", class: "num", "data-f": name,
+      value: cur ? String(value) : "", placeholder: "0", "aria-label": `${name === "h" ? "Hours" : "Minutes"} for ${site.name}`,
+    });
+    input.addEventListener("input", () => { input.value = input.value.replace(/\D/g, ""); });
+    return input;
+  };
+  const hours = box("h", Math.floor(cur / 3600));
+  const mins = box("m", Math.floor((cur % 3600) / 60));
+  const wrap = el("div", { class: "limit" },
     el("span", { class: "limitLbl" }, "Daily limit"),
-    hours, el("span", { class: "unit" }, "h"), mins, el("span", { class: "unit" }, "m"));
+    el("label", { class: "btn field" }, hours, el("span", { class: "unit" }, "h")),
+    el("label", { class: "btn field" }, mins, el("span", { class: "unit" }, "m")));
 
   let done = false;
   const commit = () => {

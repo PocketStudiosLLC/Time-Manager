@@ -46,16 +46,15 @@ main { overflow-y: auto; padding: 8px 16px; display: flex; flex-direction: colum
 .barTxt { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-muted); margin-top: 4px; }
 
 .ctrls { display: flex; gap: 8px; margin-top: 10px; }
-.limit { flex: 1; display: flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 8px;
-  border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); }
-.limit:focus-within { border-color: var(--accent); }
-.limitLbl { font-size: 12px; font-weight: 600; color: var(--text-muted); margin-right: auto; }
-.limit .num { width: 40px; padding: 3px 4px; text-align: right; font: inherit; font-size: 13px; font-weight: 700;
-  font-variant-numeric: tabular-nums; color: var(--text); background: var(--bg-subtle);
-  border: 1px solid transparent; border-radius: 6px; -moz-appearance: textfield; appearance: textfield; }
-.limit .num:focus { outline: none; border-color: var(--accent); background: var(--surface); }
-.limit .num::placeholder { color: var(--text-muted); font-weight: 600; }
-.unit { font-size: 12px; color: var(--text-muted); margin-right: 2px; }
+.limit { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.limitLbl { flex: 1; font-size: 12px; font-weight: 600; color: var(--text-muted); white-space: nowrap; }
+.ctrls .btn { flex: none; width: 72px; padding: 6px 8px; }
+.field { gap: 4px; cursor: text; }
+.field:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.field .num { width: 100%; min-width: 0; padding: 0; border: 0; background: none; outline: none;
+  font: inherit; color: var(--text); text-align: right; font-variant-numeric: tabular-nums; }
+.field .num::placeholder { color: var(--text-muted); opacity: .6; }
+.unit { color: var(--text-muted); font-weight: 600; }
 
 .inline { display: flex; gap: 8px; margin-top: 8px; align-items: center; }
 .inline input { flex: 1; min-width: 0; padding: 6px 8px; border-radius: var(--radius-sm);
