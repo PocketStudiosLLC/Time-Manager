@@ -117,7 +117,7 @@ The popup is about 360 × up to 560 px and scrolls internally.
 
 ### 4.1 Site list
 - Shows the **top 8 sites**, sorted by today's time, then this week's, then this month's. There are no sort tabs. "Show all" expands the full list and adds a search box.
-- Only sites you have actually visited in Firefox are listed (plus any site with a limit or block). Nothing is pre-filled.
+- Only sites you have actually visited in Firefox are listed (plus any site with a limit or block). Nothing is pre-filled. A fresh install (`runtime.onInstalled` with reason `install`) wipes `storage.local`, so leftover data from an earlier copy with the same add-on ID never shows up.
 - The site of the current tab is always pinned at the top, even if it isn't in the top 8, so you can limit it on the spot.
 - Each card shows the favicon (`tab.favIconUrl` cached in storage, falling back to a letter avatar), the display name, and one compact line: `47m day / 6h 10m week / 30h month`.
 - **Hide (×, top right of each card):** removes a site that isn't worth watching from the popup. Its time is **still tracked**, and any limit or block on it still applies. Hidden sites are listed in Settings, where they can be shown again one at a time or all at once. Stored in `settings.hidden`.

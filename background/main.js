@@ -342,7 +342,18 @@ browser.idle.onStateChanged.addListener((s) => run(async () => { idleState = s; 
 
 browser.runtime.onInstalled.addListener(async ({ reason }) => {
   await ready;
-  if (reason === "install") browser.tabs.create({ url: browser.runtime.getURL("onboarding/onboarding.html") });
+  if (reason === "install") {
+    // A fresh install starts empty, even if Firefox kept storage from an earlier copy with the same ID.
+    await run(async () => {
+      segments = {};
+      await browser.storage.session.remove("segments");
+      await wipe();
+      data = getData();
+      lastSent.clear();
+      await reconcile();
+    });
+    browser.tabs.create({ url: browser.runtime.getURL("onboarding/onboarding.html") });
+  }
   if (await browser.permissions.contains(ALL_URLS)) injectIntoOpenTabs();
 });
 browser.runtime.onStartup.addListener(kick);

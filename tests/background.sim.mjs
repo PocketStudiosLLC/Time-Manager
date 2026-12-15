@@ -37,7 +37,7 @@ globalThis.browser = {
       remove: async (ks) => { for (const k of [].concat(ks)) delete local[k]; },
       clear: async () => { for (const k of Object.keys(local)) delete local[k]; },
     },
-    session: { get: async () => structuredClone(session), set: async (o) => { session = { ...session, ...structuredClone(o) }; } },
+    session: { get: async () => structuredClone(session), set: async (o) => { session = { ...session, ...structuredClone(o) }; }, remove: async (k) => { delete session[k]; } },
   },
   idle: { setDetectionInterval() {}, queryState: async () => "active", onStateChanged: ev() },
   windows: { WINDOW_ID_NONE: -1, getAll: async () => [{ id: 1, focused: true }], onFocusChanged: ev() },
@@ -231,6 +231,13 @@ st = await msg({ type: "setSettings", patch: { hidden: [] } });
 assert.deepEqual(st.hidden, []);
 assert.ok(!("warn" in lastSync(1)), "no warning flag in sync");
 console.log("ok  hidden sites keep tracking");
+
+// 12. A fresh install wipes leftover data from an earlier copy
+assert.ok((await stats()).sites.length > 0);
+await Promise.all(browser.runtime.onInstalled.fire({ reason: "install" })); await settle();
+assert.deepEqual((await stats()).sites.filter((x) => x.today || x.week || x.year), [], "no leftover sites");
+assert.ok(!Object.keys(local).some((k) => k.startsWith("day:")), "old days removed");
+console.log("ok  fresh install starts empty");
 
 console.log("\nall background scenarios passed");
 process.exit(0);
