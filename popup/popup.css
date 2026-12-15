@@ -9,6 +9,12 @@ body { width: 360px; max-height: 560px; display: flex; flex-direction: column; }
 .top .today { font-size: 13px; }
 .top .label { color: #a2a9b6; }
 .top strong { color: var(--ring-fill); font-weight: 700; }
+.gear { display: grid; place-items: center; width: 30px; height: 30px; margin-right: -6px; padding: 0;
+  border: 0; border-radius: 8px; background: none; color: #a2a9b6; cursor: pointer; }
+.gear:hover { color: var(--ring-fill); background: rgba(255,255,255,.08); }
+.gear:hover svg { transform: rotate(45deg); }
+.gear svg { transition: transform .25s ease; }
+.gear:focus-visible { outline: 2px solid var(--ring-fill); outline-offset: 1px; }
 
 .perm { margin: 12px 16px 0; padding: 12px; border-radius: var(--radius); background: var(--accent-soft);
   border: 1px solid var(--accent); font-size: 13px; }
@@ -66,6 +72,8 @@ main { overflow-y: auto; padding: 8px 16px; display: flex; flex-direction: colum
 
 .empty { text-align: center; color: var(--text-muted); padding: 24px 8px; font-size: 13px; }
 
-.foot { display: flex; justify-content: space-between; padding: 8px 16px 12px; border-top: 1px solid var(--border); }
+.foot { display: flex; justify-content: center; padding: 8px 16px 12px; border-top: 1px solid var(--border); }
 .link { border: 0; background: none; color: var(--accent); font-weight: 600; font-size: 13px; cursor: pointer; padding: 4px 0; }
 .link:hover { text-decoration: underline; }
+.foot[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { .gear svg { transition: none; } }

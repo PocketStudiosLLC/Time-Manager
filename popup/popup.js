@@ -181,6 +181,7 @@ function render() {
   const total = stats ? listedSites().length : 0;
   $("#showAll").textContent = showAll ? "Show top sites" : `Show all sites (${total})`;
   $("#showAll").hidden = total <= TOP_N && !showAll;
+  $("#foot").hidden = $("#showAll").hidden;
   $("#toolbar").hidden = !showAll;
 
   list.replaceChildren(...(sites.length ? sites.map(card)
