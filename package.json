@@ -1,0 +1,22 @@
+{
+  "name": "time-manager",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Firefox extension: per-site time tracking, daily limits and blocking.",
+  "license": "Apache-2.0",
+  "scripts": {
+    "test": "node --test tests/shared.test.mjs && node tests/background.sim.mjs && node tests/agent.sim.mjs && node tests/popup.sim.mjs",
+    "lint": "web-ext lint",
+    "build": "web-ext build --overwrite-dest",
+    "start": "web-ext run"
+  },
+  "devDependencies": {
+    "jsdom": "^26.1.0",
+    "web-ext": "^8.9.0"
+  },
+  "webExt": {
+    "sourceDir": ".",
+    "artifactsDir": "dist",
+    "ignoreFiles": ["tests", "spec.md", "package.json", "package-lock.json", "README.md", "dist", "node_modules"]
+  }
+}

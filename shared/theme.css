@@ -1,0 +1,74 @@
+/* Pocket Studios tokens (spec §3.1): navy + lavender from the Test Bed and
+   Dimsplay icons, neutrals from pocketstudiosllc.github.io. */
+:root {
+  --brand-ink: #1F1D3A;
+  --brand-lav: #8B85FF;
+  --ring-fill: #A78BFA;
+  --ring-track: #3B3970;
+
+  --bg: #ffffff;
+  --bg-subtle: #f6f7f9;
+  --surface: #ffffff;
+  --text: #14161a;
+  --text-muted: #5b6270;
+  --border: #e4e7ec;
+  --accent: #4f46e5;
+  --accent-hover: #4338ca;
+  --accent-soft: #eef0ff;
+  --on-accent: #ffffff;
+  --bar-track: #e4e7ec;
+  --danger-soft: #f4f3ff;
+
+  --radius: 12px;
+  --radius-sm: 8px;
+  --shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 4px 12px rgba(16, 24, 40, 0.06);
+  --font: Inter, system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e1013;
+    --bg-subtle: #15181d;
+    --surface: #171a20;
+    --text: #eef0f3;
+    --text-muted: #a2a9b6;
+    --border: #2a2f38;
+    --accent: #8b85ff;
+    --accent-hover: #a39eff;
+    --accent-soft: #1f1d3a;
+    --on-accent: #0e1013;
+    --bar-track: #3B3970;
+    --danger-soft: #1f1d3a;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 12px rgba(0, 0, 0, 0.25);
+    color-scheme: dark;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 400 14px/1.45 var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+
+button, select, input { font: inherit; color: inherit; }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 32px; padding: 6px 12px; border-radius: var(--radius-sm);
+  border: 1px solid var(--border); background: var(--surface); color: var(--text);
+  font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap;
+}
+.btn:hover { border-color: var(--accent); }
+.btn:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+.btn.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.btn:disabled { opacity: .55; cursor: not-allowed; }
+
+.muted { color: var(--text-muted); }
+[hidden] { display: none !important; }

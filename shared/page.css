@@ -1,0 +1,25 @@
+/* Full-page layout shared by settings, blocked and onboarding pages. */
+.wrap { max-width: 720px; margin: 0 auto; padding: 0 16px; }
+.row { display: flex; align-items: center; gap: 12px; }
+.gap { flex-wrap: wrap; gap: 8px; }
+
+.band { background: var(--brand-ink); color: #eef0f3; padding: 20px 0; }
+.band img { border-radius: 9px; }
+.band h1 { font-size: 20px; margin: 0; font-weight: 700; letter-spacing: -0.01em; }
+
+main.wrap { padding-top: 20px; padding-bottom: 40px; }
+.panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: var(--shadow); padding: 16px 20px; margin-bottom: 16px; }
+.panel h2 { font-size: 15px; margin: 0 0 12px; }
+.panel p { margin: 0 0 12px; }
+
+.field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+.field span { font-weight: 500; }
+.field select, .field input, .field textarea {
+  padding: 8px 10px; border-radius: var(--radius-sm); border: 1px solid var(--border);
+  background: var(--bg); max-width: 320px;
+}
+.field textarea { max-width: 100%; font-family: ui-monospace, monospace; font-size: 13px; resize: vertical; }
+.check { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 12px; cursor: pointer; }
+.check input { margin-top: 3px; accent-color: var(--accent); width: 16px; height: 16px; }
+.status { min-height: 1.4em; color: var(--text-muted); font-size: 13px; margin: 0; }
