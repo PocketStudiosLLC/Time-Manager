@@ -6,18 +6,23 @@ import { load, getData, markDirty, markRemoved, persist, exportJson, importJson,
 import { platformForUrl, platformName } from "../shared/platforms.js";
 import { dayKey, nextReset, splitByDay, totals, rollup } from "../shared/days.js";
 import { formatBadge } from "../shared/format.js";
+import { normalizeBlockedUrl, matchBlockedUrl } from "../shared/urls.js";
 
 const CHECKPOINT_MIN = 1;
 const IDLE_SEC = 60;                 // stop counting foreground time after 1 min idle
 const MAX_SEGMENT_MS = 150 * 1000;   // longer means we were asleep/suspended
 const SLEEP_CREDIT_MS = 60 * 1000;   // credit at most one checkpoint period then
 const GRACE_BUFFER_MS = 120 * 1000;  // hard cap = media remaining + 2 min
+const OPEN_GRACE_MS = 10 * 60 * 1000; // "one more video": time to pick and start it
 const BLOCKED_PAGE = browser.runtime.getURL("blocked/blocked.html");
 const ALL_URLS = { origins: ["<all_urls>"] };
+const MAX_VIDEO_KEYS = 500;          // remembered videos per day (dedupe re-watches)
 
 const COLORS = {
-  lav: "#8B85FF", ink: "#1F1D3A", ring: "#A78BFA", white: "#FFFFFF",
+  lav: "#8B85FF", ink: "#1F1D3A", ring: "#A78BFA", white: "#FFFFFF", gray: "#5A5E69",
 };
+const ICON = { 16: "icons/icon-16.png", 32: "icons/icon-32.png" };
+const ICON_PAUSED = { 16: "icons/icon-paused-16.png", 32: "icons/icon-paused-32.png" };
 
 let data;
 let segments = {};          // platformKey -> segment start (ms)
@@ -121,6 +126,28 @@ function remainingSec(key, now = Date.now()) {
 
 function isExcluded(key) { return (data.settings.excluded || []).includes(key); }
 
+function isPaused() { return !!data.settings.paused; }
+
+function blockedUrlFor(url) { return isPaused() ? null : matchBlockedUrl(url, data.settings.blockedUrls); }
+
+/** Today's watched-video count, reset at the day boundary. */
+function videoInfo(now = Date.now()) {
+  const t = today(now);
+  if (data.videoState?.date !== t) {
+    data.videoState = { date: t, count: 0, keys: [] };
+    markDirty("videoState");
+  }
+  return data.videoState;
+}
+
+/** The daily video cap that applies on platform `p`, or null. */
+function videoMaxFor(p) {
+  const s = data.settings;
+  if (!p || !s.videoLimitOn) return null;
+  if (s.videoScope === "youtube" && p.key !== "youtube") return null;
+  return s.videoLimit;
+}
+
 function checkDay(now) {
   const t = today(now);
   if (t === currentDay) return;
@@ -130,6 +157,7 @@ function checkDay(now) {
   rollup(data, t);
   for (const d of before) if (!(d in data.days)) markRemoved("day:" + d);
   for (const [k, ls] of Object.entries(data.lockState)) if (ls.date !== t) delete data.lockState[k];
+  videoInfo(now);
   markDirty("months"); markDirty("lockState");
   lastSent.clear();
   scheduleRollover();
@@ -152,14 +180,17 @@ async function scan(now) {
   const tabPlatform = new Map();
   for (const t of tabs) {
     if (t.incognito && !data.settings.trackPrivate) continue;
+    if (blockedUrlFor(t.url || "")) continue; // about to be redirected
     const p = platformForUrl(t.url || "");
     if (!p || isExcluded(p.key)) continue;
     tabPlatform.set(t.id, p);
     noteSite(p, t, now);
-    if (rule(p.key)?.blocked) continue;
-    if (isOverLimit(p.key, now)) {
-      const g = lockInfo(p.key, now).grace;
-      if (!g || g.tabId !== t.id) continue; // locked tabs don't accrue time
+    if (!isPaused()) { // paused: keep counting, but nothing is blocked or locked
+      if (rule(p.key)?.blocked) continue;
+      if (isOverLimit(p.key, now)) {
+        const g = lockInfo(p.key, now).grace;
+        if (!g || g.tabId !== t.id) continue; // locked tabs don't accrue time
+      }
     }
     const foreground = t.active && t.windowId === focusedWindowId && idleState === "active";
     const audio = data.settings.countAudio && t.audible && !t.mutedInfo?.muted;
@@ -197,8 +228,10 @@ async function reconcile() {
   await persist();
 
   for (const t of tabs) {
+    const pattern = blockedUrlFor(t.url || "");
+    if (pattern) { redirectToBlockedUrl(t, pattern); continue; }
     const p = tabPlatform.get(t.id);
-    if (p && rule(p.key)?.blocked) redirectToBlocked(t, p);
+    if (p && !isPaused() && rule(p.key)?.blocked) redirectToBlocked(t, p);
   }
   await pushSync(tabs, tabPlatform, active, now);
   updateBadges(tabs, tabPlatform, active, now);
@@ -208,7 +241,7 @@ async function reconcile() {
 // ---------- content-script sync ----------
 
 function buildSync(tabId, p, active, now) {
-  if (!p) return { tracked: false };
+  if (!p || isPaused()) return { tracked: false }; // paused: the page agent stands down
   const r = rule(p.key);
   const ls = lockInfo(p.key, now);
   const over = isOverLimit(p.key, now);
@@ -216,6 +249,8 @@ function buildSync(tabId, p, active, now) {
   const rem = remainingSec(p.key, now);
   return {
     tracked: true,
+    videoMax: videoMaxFor(p),
+    videoCount: videoInfo(now).count,
     key: p.key,
     name: p.name,
     blocked: !!r?.blocked,
@@ -225,17 +260,27 @@ function buildSync(tabId, p, active, now) {
     locked: over,
     graceHere,
     graceCapAt: graceHere ? ls.grace.capAt : null,
+    graceOpen: graceHere && !!ls.grace.open,
     graceLeft: Math.max(0, data.settings.graceMax - ls.graceCount),
     graceMax: data.settings.graceMax,
     resetAt: nextReset(now, data.settings.resetHour),
   };
 }
 
+const UNTRACKED = JSON.stringify({ tracked: false });
+
 async function pushSync(tabs, tabPlatform, active, now) {
   const jobs = [];
   for (const t of tabs) {
     const p = tabPlatform.get(t.id);
-    if (!p) { lastSent.delete(t.id); continue; }
+    if (!p) {
+      // Tell a tab that was tracked (and may be locked) that it no longer is, e.g. when paused.
+      if (/^https?:/.test(t.url || "") && lastSent.get(t.id) !== UNTRACKED) {
+        lastSent.set(t.id, UNTRACKED);
+        jobs.push(browser.tabs.sendMessage(t.id, { type: "sync", state: { tracked: false } }).catch(() => {}));
+      }
+      continue;
+    }
     const state = buildSync(t.id, p, active, now);
     const sig = JSON.stringify({ ...state, remainingMs: state.counting ? null : state.remainingMs });
     const needs = lastSent.get(t.id) !== sig || (state.limitSec && state.counting);
@@ -248,14 +293,30 @@ async function pushSync(tabs, tabPlatform, active, now) {
 
 // ---------- badge ----------
 
+let iconPaused = false;
+
+/** Paused shows in the toolbar icon itself (grayed out), not as badge text. */
+function updateIcon() {
+  if (isPaused() === iconPaused) return;
+  iconPaused = isPaused();
+  browser.action.setIcon?.({ path: iconPaused ? ICON_PAUSED : ICON })?.catch?.(() => {});
+}
+
 function updateBadges(tabs, tabPlatform, active, now) {
+  updateIcon();
   let needFast = false;
   for (const t of tabs) {
     if (!t.active) continue;
     const p = tabPlatform.get(t.id);
     let text = "";
     let bg = COLORS.lav, fg = COLORS.white;
-    if (p) {
+    if (p && isPaused()) {
+      // Still tracking: show today's time, in gray to match the paused icon.
+      const used = usedToday(p.key, now);
+      text = formatBadge(used);
+      bg = COLORS.gray; fg = COLORS.white;
+      if (used < 60 && active.has(p.key)) needFast = true;
+    } else if (p) {
       const r = rule(p.key);
       const ls = lockInfo(p.key, now);
       const rem = remainingSec(p.key, now);
@@ -315,11 +376,19 @@ function redirectToBlocked(tab, p) {
   browser.tabs.update(tab.id, { url }).catch(() => {});
 }
 
+function redirectToBlockedUrl(tab, pattern) {
+  if (!tab.url || tab.url.startsWith(BLOCKED_PAGE)) return;
+  const url = `${BLOCKED_PAGE}?url=${encodeURIComponent(pattern)}&from=${encodeURIComponent(tab.url)}`;
+  browser.tabs.update(tab.id, { url }).catch(() => {});
+}
+
 browser.webNavigation.onBeforeNavigate.addListener((d) => {
   if (d.frameId !== 0) return;
   run(async () => {
+    const pattern = blockedUrlFor(d.url);
+    if (pattern) return redirectToBlockedUrl({ id: d.tabId, url: d.url }, pattern);
     const p = platformForUrl(d.url);
-    if (p && rule(p.key)?.blocked && !isExcluded(p.key)) {
+    if (p && !isPaused() && rule(p.key)?.blocked && !isExcluded(p.key)) {
       redirectToBlocked({ id: d.tabId, url: d.url }, p);
     }
   });
@@ -375,7 +444,7 @@ async function injectIntoOpenTabs() {
 
 async function senderPlatform(sender) {
   const tab = sender.tab;
-  if (!tab) return null;
+  if (!tab || isPaused()) return null;
   if (tab.incognito && !data.settings.trackPrivate) return null;
   const p = platformForUrl(tab.url || "");
   return p && !isExcluded(p.key) ? p : null;
@@ -412,6 +481,7 @@ async function statsPayload() {
   });
   const todayTotal = Object.values(tot).reduce((a, x) => a + x.today, 0);
   return { sites, todayTotal, currentKey: curP?.key || null, settings: data.settings,
+    videosToday: videoInfo(now).count,
     resetAt: nextReset(now, data.settings.resetHour) };
 }
 
@@ -428,6 +498,22 @@ const handlers = {
 
   async limitReached() { await reconcile(); },
 
+  // A video on this tab passed the "watched" threshold (spec §6.7).
+  async videoWatched({ key }, sender) {
+    const p = await senderPlatform(sender);
+    const max = videoMaxFor(p);
+    if (max == null || typeof key !== "string" || !key) return { counted: false };
+    const vs = videoInfo();
+    if (!vs.keys.includes(key)) {
+      vs.keys.push(key);
+      if (vs.keys.length > MAX_VIDEO_KEYS) vs.keys.splice(0, vs.keys.length - MAX_VIDEO_KEYS);
+      vs.count += 1;
+      markDirty("videoState");
+      await reconcile();
+    }
+    return { counted: true, count: vs.count, max };
+  },
+
   async requestGrace(msg, sender) {
     const now = Date.now();
     const p = await senderPlatform(sender);
@@ -436,22 +522,30 @@ const handlers = {
     if (!isOverLimit(p.key, now)) return { granted: false, reason: "notLocked" };
     if (ls.grace?.tabId === sender.tab.id) return { granted: true, capAt: ls.grace.capAt };
     if (ls.graceCount >= data.settings.graceMax) return { granted: false, reason: "noneLeft" };
-    const rem = Number(msg.remainingSec);
-    if (!Number.isFinite(rem) || rem <= 0) return { granted: false, reason: "noMedia" };
-    ls.grace = { tabId: sender.tab.id, startedAt: now, capAt: now + rem * 1000 + GRACE_BUFFER_MS };
+    if (msg.open) {
+      // "One more video": unlock the tab now; the first video played becomes the grace item.
+      ls.grace = { tabId: sender.tab.id, startedAt: now, capAt: now + OPEN_GRACE_MS + GRACE_BUFFER_MS, open: true };
+    } else {
+      const rem = Number(msg.remainingSec);
+      if (!Number.isFinite(rem) || rem <= 0) return { granted: false, reason: "noMedia" };
+      ls.grace = { tabId: sender.tab.id, startedAt: now, capAt: now + rem * 1000 + GRACE_BUFFER_MS };
+    }
     ls.graceCount += 1;
     markDirty("lockState");
     await reconcile();
     return { granted: true, capAt: ls.grace?.capAt ?? now, graceLeft: data.settings.graceMax - ls.graceCount };
   },
 
-  // YouTube: an ad was playing when grace started; extend the cap to cover the real video.
+  // The grace item's length is now known: an ad ended (YouTube), or the
+  // "one more video" grace started its video. Extend the cap to cover it.
   async graceAdjust(msg, sender) {
     const now = Date.now();
     const p = await senderPlatform(sender);
     const ls = p && lockInfo(p.key, now);
+    if (!ls?.grace || ls.grace.tabId !== sender.tab.id) return { ok: false };
+    if (msg.bound && ls.grace.open) { ls.grace.open = false; markDirty("lockState"); }
     const rem = Number(msg.remainingSec);
-    if (!ls?.grace || ls.grace.tabId !== sender.tab.id || !Number.isFinite(rem) || rem <= 0) return { ok: false };
+    if (!Number.isFinite(rem) || rem <= 0) { await reconcile(); return { ok: true, capAt: ls.grace?.capAt ?? now }; }
     ls.grace.capAt = Math.max(ls.grace.capAt, now + rem * 1000 + GRACE_BUFFER_MS);
     markDirty("lockState");
     await reconcile();
@@ -502,6 +596,12 @@ const handlers = {
     s.graceMax = Math.min(5, Math.max(0, Math.floor(Number(s.graceMax) || 0)));
     s.excluded = Array.isArray(s.excluded) ? s.excluded.map((x) => String(x).trim().toLowerCase()).filter(Boolean) : [];
     s.hidden = Array.isArray(s.hidden) ? [...new Set(s.hidden.map(String))] : [];
+    s.blockedUrls = Array.isArray(s.blockedUrls) ? [...new Set(s.blockedUrls.map(normalizeBlockedUrl).filter(Boolean))] : [];
+    s.videoLimitOn = !!s.videoLimitOn;
+    s.videoLimit = Math.min(999, Math.max(1, Math.floor(Number(s.videoLimit)) || 10));
+    s.videoScope = s.videoScope === "youtube" ? "youtube" : "all";
+    s.paused = !!s.paused;
+    if (s.paused !== !!data.settings.paused) checkpointSegments(Date.now());
     if (s.resetHour !== data.settings.resetHour) checkpointSegments(Date.now());
     data.settings = s;
     markDirty("settings");

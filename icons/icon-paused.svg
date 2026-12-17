@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="32" height="32">
+  <!-- Toolbar icon while Time Manager is paused: the small icon grayed out. -->
+  <rect width="108" height="108" rx="22" fill="#2A2B33"/>
+  <path d="M45,18H63 M54,18V27" fill="none" stroke="#7C808C" stroke-width="7" stroke-linecap="round"/>
+  <circle cx="54" cy="60" r="26" fill="none" stroke="#3E414B" stroke-width="11"/>
+  <path d="M54,34A26,26 0,1 1,28 60" fill="none" stroke="#8D919C" stroke-width="11" stroke-linecap="round"/>
+  <path d="M54,60V47 M54,60L63,65" fill="none" stroke="#7C808C" stroke-width="6" stroke-linecap="round"/>
+</svg>

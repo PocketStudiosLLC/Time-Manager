@@ -1,7 +1,8 @@
 // Time Manager content agent (spec §6).
 // Runs a local countdown for limited sites, grays the page out with the
 // "Time's up" dialog when the limit is reached, keeps media paused while
-// locked, and runs the "Finish current media" grace.
+// locked, runs the "Finish current media" grace, and counts watched videos
+// for the daily video limit.
 (() => {
   if (window.__timeManagerAgent) return;
   window.__timeManagerAgent = true;
@@ -23,6 +24,7 @@
     el.addEventListener("ended", onMediaEnded, true);
     el.addEventListener("emptied", onMediaChange, true);
     el.addEventListener("loadstart", onMediaChange, true);
+    el.addEventListener("timeupdate", onTimeUpdate, true);
     if (hooked.size > 50) {
       for (const x of hooked) if (!x.isConnected && !x.currentSrc) hooked.delete(x);
     }
@@ -33,6 +35,7 @@
   document.addEventListener("ended", onMediaEnded, true);
   document.addEventListener("emptied", onMediaChange, true);
   document.addEventListener("loadstart", onMediaChange, true);
+  document.addEventListener("timeupdate", onTimeUpdate, true);
 
   function allMedia() {
     const s = new Set(document.querySelectorAll("video, audio"));
@@ -149,6 +152,7 @@
   let enforceTimer = null;
   let graceTimer = null;
   let pendingGrace = false; // requestGrace in flight; its sync may arrive first
+  let videoLocked = false;  // locked by the daily video limit, not by time
 
   function send(type, extra = {}) {
     return browser.runtime.sendMessage({ type, ...extra }).catch(() => null);
@@ -157,22 +161,25 @@
   function applySync(s) {
     state = s;
     clearTimeout(deadlineTimer);
-    if (!s || !s.tracked || s.blocked) { stopGrace(); unlock(); return; }
+    if (!s || !s.tracked || s.blocked) { stopGrace(); videoLocked = false; unlock(); return; }
 
     if (s.locked && s.graceHere) {
-      if (!grace && !pendingGrace) send("graceEnded", { reason: "lost" }); // page reloaded during grace
-      else grace.capAt = s.graceCapAt || grace.capAt;
+      if (!grace && s.graceOpen) beginGrace({ open: true, capAt: s.graceCapAt }); // reloaded before picking a video
+      else if (!grace && !pendingGrace) send("graceEnded", { reason: "lost" }); // page reloaded during grace
+      else if (grace) grace.capAt = s.graceCapAt || grace.capAt;
     } else if (s.locked) {
       stopGrace();
       lock();
     } else {
       stopGrace();
-      unlock();
+      if (videoLocked && videoCapped()) lock();
+      else { videoLocked = false; unlock(); }
     }
 
     if (s.limitSec && !s.locked && s.counting && s.remainingMs != null) {
       deadlineTimer = setTimeout(onDeadline, Math.max(0, s.remainingMs));
     }
+    checkYouTubeCap();
     if (locked) renderOverlay();
   }
 
@@ -189,6 +196,7 @@
 
   function allowedToPlay(el) {
     if (!locked && !grace) return true;
+    if (grace?.open) return true;
     return !!grace && el === grace.el;
   }
 
@@ -196,11 +204,13 @@
     const el = e.target;
     if (!el || typeof el.pause !== "function") return;
     lastPlayed.set(el, Date.now());
+    if (grace?.open) { bindOpenGrace(el); return; }
     if (grace && el === grace.el) { checkGrace(); return; }
     if (!allowedToPlay(el)) silence(el);
   }
 
   function onMediaEnded(e) {
+    onVideoEnded(e.target);
     if (!grace || e.target !== grace.el) return;
     // Ad → video transitions fire "ended"; confirm after the player settles.
     setTimeout(() => {
@@ -235,6 +245,91 @@
       try { el.muted = false; } catch { /* ignore */ }
       mutedByUs.delete(el);
     }
+  }
+
+  // ---------- daily video limit (spec §6.7) ----------
+
+  const VIDEO_WATCHED_SEC = 120;  // a video counts once finished, or after 2 min of it was watched
+  const MIN_VIDEO_AREA = 200 * 112;
+  const videoPlayed = new Map();  // item key -> seconds played
+  const countedHere = new Set();  // item keys this page has reported
+  const lastTime = new WeakMap(); // element -> last currentTime seen
+  const elIds = new WeakMap();
+  let nextElId = 1;
+
+  function videoCapped() {
+    return state?.videoMax != null && (state.videoCount || 0) >= state.videoMax;
+  }
+
+  /** Identity of the video `el` is playing, or null when it isn't a video we count. */
+  function videoKey(el) {
+    if (!el || el.tagName !== "VIDEO") return null;
+    if (adapter.id === "youtube") {
+      if (!/^\/(watch|shorts\/)/.test(location.pathname) || el !== adapter.media()) return null;
+      const k = adapter.itemKey();
+      return k ? `youtube:${k}` : null;
+    }
+    if (adapter.kind === "song") return null;
+    // Elsewhere skip muted autoplay previews and tiny or hidden players.
+    if (el.muted || el.volume === 0 || area(el) < MIN_VIDEO_AREA) return null;
+    if (!elIds.has(el)) elIds.set(el, nextElId++);
+    return `${location.host}${location.pathname}#${el.currentSrc || elIds.get(el)}`;
+  }
+
+  function onTimeUpdate(e) {
+    const el = e.target;
+    if (!el || typeof el.pause !== "function") return;
+    const prev = lastTime.get(el);
+    lastTime.set(el, el.currentTime);
+    if (!state?.tracked || state.videoMax == null || locked || grace || el.paused) return;
+    const key = videoKey(el);
+    if (!key) return;
+    if (videoCapped() && !countedHere.has(key)) { lockVideos(); return; }
+    if (countedHere.has(key) || adapter.adShowing?.()) return;
+    const delta = el.currentTime - (prev ?? el.currentTime);
+    if (!(delta > 0 && delta < 2)) return; // seeking, looping or a new item
+    const played = (videoPlayed.get(key) || 0) + delta; // seconds of the video actually watched
+    videoPlayed.set(key, played);
+    // Shorter than 2 min: it has to be watched to the end (looping Shorts never fire "ended").
+    const need = Number.isFinite(el.duration) && el.duration > 0
+      ? Math.min(VIDEO_WATCHED_SEC, el.duration - 1) : VIDEO_WATCHED_SEC;
+    if (played >= need) countVideo(key);
+  }
+
+  function countVideo(key) {
+    countedHere.add(key);
+    return send("videoWatched", { key }).then((r) => {
+      if (r?.counted && state) state.videoCount = r.count;
+    });
+  }
+
+  /** A video finished: it counts, and if that was the last allowed one, lock. */
+  async function onVideoEnded(el) {
+    if (locked || grace || !state?.tracked || state.videoMax == null) return;
+    const key = videoKey(el);
+    if (!key) return;
+    await new Promise((r) => setTimeout(r, 300)); // ad → video transitions also fire "ended"
+    if (!el.ended || adapter.adShowing?.()) return;
+    if (!countedHere.has(key)) await countVideo(key);
+    if (!locked && !grace && videoCapped()) lockVideos();
+  }
+
+  /**
+   * YouTube at the video limit: the whole site locks, not just new videos.
+   * Only the video that reached the limit may keep playing to its end.
+   */
+  function checkYouTubeCap() {
+    if (adapter.id !== "youtube" || locked || grace || !state?.tracked || !videoCapped()) return;
+    const el = adapter.media();
+    const key = el && videoKey(el);
+    if (key && countedHere.has(key) && !el.ended) return;
+    lockVideos();
+  }
+  if (adapter.id === "youtube") setInterval(checkYouTubeCap, 1000);
+
+  function lockVideos() {
+    videoLocked = true;
+    lock();
   }
 
   // ---------- lock / unlock ----------
@@ -361,6 +456,9 @@
     .primary:hover { background: #A39EFF; }
     .primary:disabled { background: ${COLORS.track}; color: #A2A9B6; cursor: not-allowed; }
     .note { margin-top: 12px; font-size: 12px; color: #A2A9B6; min-height: 1em; }
+    .more { background: none; border: 0; min-height: 0; padding: 2px 4px; font-size: 12px; font-weight: 500;
+      color: #A2A9B6; text-decoration: underline dotted; text-underline-offset: 3px; }
+    .more:hover { color: #EEF0F3; text-decoration-style: solid; }
     [hidden] { display: none !important; }`;
 
   function buildOverlay() {
@@ -374,6 +472,8 @@
       close: h("button", { class: "secondary", type: "button", text: "Close tab" }),
       finish: h("button", { class: "primary", type: "button", text: "Finish current media" }),
       note: h("p", { class: "note" }),
+      more: h("button", { class: "more", type: "button",
+        title: "Use one extension: go back to the site and watch one more video" }),
     };
     root.append(
       h("style", { text: OVERLAY_CSS }),
@@ -384,6 +484,11 @@
           ui.note)));
     ui.close.addEventListener("click", () => send("closeTab"));
     ui.finish.addEventListener("click", startGrace);
+    ui.more.addEventListener("click", () => {
+      const m = measure();
+      if (m && !m.live) startGrace();   // something is loaded: finish that
+      else startOpenGrace();            // nothing yet: pick one video
+    });
   }
 
   function fmtDuration(sec) {
@@ -403,13 +508,23 @@
   function renderOverlay() {
     if (!ui || !state) return;
     const name = state.name || "this site";
+    const reset = new Date(state.resetAt);
+    const isTomorrow = reset.toDateString() !== new Date().toDateString();
+    ui.reset.textContent = `Resets ${isTomorrow ? "tomorrow" : "today"} at ${reset.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+
+    if (videoLocked && !state.locked) {
+      const max = state.videoMax;
+      ui.title.textContent = "Video limit reached";
+      ui.desc.textContent = `You've watched ${max} of ${max} video${max === 1 ? "" : "s"} today.`;
+      ui.finish.hidden = true;
+      ui.note.textContent = "";
+      return;
+    }
+
     ui.title.textContent = `Time's up on ${name}`;
     ui.desc.textContent = state.limitSec
       ? `You've used your ${fmtDuration(state.limitSec)} daily limit.`
       : "You've reached your daily limit.";
-    const reset = new Date(state.resetAt);
-    const isTomorrow = reset.toDateString() !== new Date().toDateString();
-    ui.reset.textContent = `Resets ${isTomorrow ? "tomorrow" : "today"} at ${reset.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
 
     const m = measure();
     const left = state.graceLeft ?? 0;
@@ -421,21 +536,28 @@
       ui.note.textContent = "";
     } else if (left <= 0) {
       ui.finish.hidden = true;
-      ui.note.textContent = `You've used all ${max} "finish" extensions today.`;
+      ui.note.textContent = `You've used all ${max} extensions today.`;
     } else if (!m) {
       ui.finish.hidden = true;
-      ui.note.textContent = `${left} of ${max} "finish" extensions left today.`;
+      extensionsLeft(left, max);
     } else if (m.live) {
       ui.finish.disabled = true;
       ui.finish.textContent = "Live streams can't be finished";
-      ui.note.textContent = `${left} of ${max} "finish" extensions left today.`;
+      extensionsLeft(left, max);
     } else {
       const what = m.kind === "song" ? "song" : m.kind === "video" ? "video" : "media";
       ui.finish.textContent = m.ad
         ? `Finish current ${what} (after ad)`
         : `Finish current ${what} \u00B7 ${fmtClock(m.remainingSec)} left`;
-      ui.note.textContent = `${left} of ${max} "finish" extensions left today.`;
+      extensionsLeft(left, max);
     }
+  }
+
+  /** "4 of 5 extensions left today." as a button that uses one (spec §6.3). */
+  function extensionsLeft(left, max) {
+    ui.more.textContent = `${left} of ${max} extensions left today.`;
+    ui.more.disabled = pendingGrace;
+    ui.note.replaceChildren(ui.more);
   }
 
   // ---------- "Finish current media" grace ----------
@@ -448,11 +570,7 @@
     const res = await send("requestGrace", { remainingSec: m.remainingSec, ad: m.ad });
     pendingGrace = false;
     if (!res?.granted) { ui.finish.disabled = false; renderOverlay(); return; }
-    grace = { el: m.el, itemKey: m.itemKey, src: m.src, href: location.href, capAt: res.capAt, ad: m.ad };
-    locked = false;
-    clearInterval(enforceTimer);
-    document.documentElement.removeAttribute("data-time-manager-locked");
-    overlayHost?.remove();
+    beginGrace({ el: m.el, itemKey: m.itemKey, src: m.src, capAt: res.capAt, ad: m.ad });
     if (m.el) {
       unmuteOurs(m.el);
       try { m.el.muted = false; await m.el.play(); } catch { /* autoplay policy; user can press play */ }
@@ -460,8 +578,53 @@
       const b = adapter.playButton();
       if ((b?.getAttribute("aria-label") || "").toLowerCase() === "play") b.click();
     }
+  }
+
+  /** Unlock this tab for a grace. `open` means no item yet: the first video played becomes it. */
+  function beginGrace({ open = false, el = null, itemKey = null, src = "", capAt, ad = false }) {
+    grace = { open, el, itemKey, src, href: location.href, capAt, ad };
+    locked = false;
+    clearInterval(enforceTimer);
+    document.documentElement.removeAttribute("data-time-manager-locked");
+    overlayHost?.remove();
+    if (open) unmuteOurs();
     clearInterval(graceTimer);
     graceTimer = setInterval(checkGrace, 250);
+  }
+
+  // "One more video": unlock now, before anything is playing.
+  async function startOpenGrace() {
+    pendingGrace = true;
+    renderOverlay();
+    const res = await send("requestGrace", { open: true });
+    pendingGrace = false;
+    if (!res?.granted) { renderOverlay(); return; }
+    beginGrace({ open: true, capAt: res.capAt });
+  }
+
+  /** Could `el` be the one video the open grace is for? (Not a muted preview or ad slot.) */
+  function canBind(el) {
+    if (!el || el.paused) return false;
+    if (adapter.id === "youtube") {
+      return /^\/(watch|shorts\/)/.test(location.pathname) && el === adapter.media();
+    }
+    if (el.muted || el.volume === 0) return false;
+    return el.tagName !== "VIDEO" || adapter.kind === "song" || area(el) >= MIN_VIDEO_AREA;
+  }
+
+  function bindOpenGrace(el) {
+    if (!grace?.open || !canBind(el)) return;
+    const m = measure();
+    grace.open = false;
+    grace.el = adapter.media() || el;
+    grace.itemKey = adapter.itemKey();
+    grace.src = grace.el.currentSrc || "";
+    grace.href = location.href;
+    grace.ad = !!adapter.adShowing?.();
+    const remainingSec = !grace.ad && m && !m.live ? m.remainingSec : null;
+    send("graceAdjust", { bound: true, remainingSec }).then((r) => {
+      if (r?.ok && grace) grace.capAt = r.capAt;
+    });
   }
 
   function checkGrace() {
@@ -469,6 +632,10 @@
     const now = Date.now();
     const ad = !!adapter.adShowing?.();
     if (now >= grace.capAt) return endGrace("cap");
+    if (grace.open) {
+      for (const x of allMedia()) if (!x.paused) bindOpenGrace(x);
+      if (grace.open) return;
+    }
 
     const key = adapter.itemKey();
     if (grace.itemKey && key && key !== grace.itemKey) return endGrace("itemChanged");

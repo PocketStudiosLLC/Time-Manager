@@ -21,6 +21,7 @@ const alarms = {};
 const sent = [];       // { tabId, msg }
 const updates = [];    // { tabId, url }
 const badges = {};
+let icon = null;
 let tabs = [];
 
 const matchTab = (t, q) =>
@@ -58,6 +59,7 @@ globalThis.browser = {
   action: {
     setBadgeText: ({ tabId, text }) => { badges[tabId] = text; },
     setBadgeBackgroundColor() {}, setBadgeTextColor() {},
+    setIcon: async ({ path }) => { icon = path; },
   },
   runtime: {
     getURL: (p) => `moz-extension://test/${p}`,
@@ -232,7 +234,103 @@ assert.deepEqual(st.hidden, []);
 assert.ok(!("warn" in lastSync(1)), "no warning flag in sync");
 console.log("ok  hidden sites keep tracking");
 
-// 12. A fresh install wipes leftover data from an earlier copy
+// 12. Blocked pages redirect matching addresses only
+st = await msg({ type: "setSettings", patch: { blockedUrls: ["https://www.News.example/Popup/", "news.example/popup", " ", "ads.example.net"] } });
+assert.deepEqual(st.blockedUrls, ["news.example/popup", "ads.example.net"], "normalised and de-duplicated");
+updates.length = 0;
+browser.webNavigation.onBeforeNavigate.fire({ frameId: 0, tabId: 20, url: "https://news.example/popup/42" }); await settle();
+assert.ok(updates.some((u) => u.tabId === 20 && u.url.startsWith("moz-extension://test/blocked/blocked.html?url=news.example%2Fpopup&from=")), "pop-up link redirected");
+browser.webNavigation.onBeforeNavigate.fire({ frameId: 0, tabId: 21, url: "https://news.example/story" }); await settle();
+assert.ok(!updates.some((u) => u.tabId === 21), "rest of the site still opens");
+browser.webNavigation.onBeforeNavigate.fire({ frameId: 3, tabId: 22, url: "https://ads.example.net/frame" }); await settle();
+assert.ok(!updates.some((u) => u.tabId === 22), "frames are left alone");
+tabs.push(tab(23, "https://cdn.ads.example.net/x"));
+browser.tabs.onCreated.fire({}); await settle();
+assert.ok(updates.some((u) => u.tabId === 23 && u.url.includes("?url=ads.example.net")), "open tab redirected");
+tabs = tabs.filter((t) => t.id !== 23);
+await msg({ type: "setSettings", patch: { blockedUrls: [] } });
+console.log("ok  blocked pages redirect matching addresses");
+
+// 13. Video limit: off by default, counts each video once, respects the scope, resets daily
+st = (await stats()).settings;
+assert.equal(st.videoLimitOn, false, "off by default");
+assert.equal(st.videoScope, "all", "all videos by default");
+assert.equal(st.videoLimit, 10);
+await msg({ type: "setRule", key: "youtube", dailyLimitSec: 0 });
+tabs.push(tab(30, "https://vimeo.com/123"));
+browser.tabs.onCreated.fire({}); await settle();
+let r = await msg({ type: "videoWatched", key: "youtube:a" }, 1);
+assert.equal(r.counted, false, "not counted while off");
+st = await msg({ type: "setSettings", patch: { videoLimitOn: true, videoLimit: "3", videoScope: "bogus" } });
+assert.equal(st.videoLimit, 3);
+assert.equal(st.videoScope, "all");
+assert.equal(lastSync(1).videoMax, 3, "tabs told the cap");
+await msg({ type: "videoWatched", key: "youtube:a" }, 1);
+await msg({ type: "videoWatched", key: "youtube:a" }, 4);
+r = await msg({ type: "videoWatched", key: "vimeo.com/123#v" }, 30);
+assert.equal(r.count, 2, "same video counts once; other sites count with 'all'");
+assert.equal(lastSync(1).videoCount, 2, "count pushed to tabs");
+assert.equal((await stats()).videosToday, 2);
+await msg({ type: "setSettings", patch: { videoScope: "youtube" } });
+assert.equal(lastSync(30).videoMax, null, "other sites exempt with 'YouTube only'");
+r = await msg({ type: "videoWatched", key: "vimeo.com/123#w" }, 30);
+assert.equal(r.counted, false);
+await msg({ type: "videoWatched", key: "youtube:b" }, 1);
+assert.equal(lastSync(1).videoCount, 3);
+const nextMidnight = new RealDate(2026, 11, 17, 0, 0, 30).getTime();
+await advance((nextMidnight - NOW) / 1000);
+assert.equal(lastSync(1).videoCount, 0, "count resets at the new day");
+tabs = tabs.filter((t) => t.id !== 30);
+await msg({ type: "setSettings", patch: { videoLimitOn: false, videoScope: "all" } });
+console.log("ok  video limit counts, scopes and resets");
+
+// 14. "One more video": an open grace unlocks the tab, then binds to the video it plays
+await msg({ type: "setRule", key: "youtube", dailyLimitSec: 60 });
+tabs = tabs.filter((t) => t.id === 1 || t.id === 4);
+tabs.find((t) => t.id === 1).active = true;
+await advance(120);
+assert.equal((await site("youtube")).locked, true);
+const graceBefore = lastSync(1).graceLeft;
+let og = await msg({ type: "requestGrace", open: true }, 1);
+assert.equal(og.granted, true, "open grace granted with nothing playing");
+assert.equal(lastSync(1).graceHere, true);
+assert.equal(lastSync(1).graceOpen, true, "tab told it's an open grace");
+assert.equal(lastSync(1).graceLeft, graceBefore - 1, "uses one extension");
+assert.equal(lastSync(4).graceHere, false, "other tabs stay locked");
+const adj = await msg({ type: "graceAdjust", bound: true, remainingSec: 1800 }, 1);
+assert.ok(adj.ok && adj.capAt >= NOW + 1800e3, "cap covers the chosen video");
+assert.equal(lastSync(1).graceOpen, false, "bound to the video");
+await msg({ type: "graceEnded", reason: "ended" }, 1);
+assert.equal(lastSync(1).graceHere, false);
+console.log("ok  one more video: open grace binds to the first video");
+
+// 15. Pause: time is still tracked, but nothing is limited or blocked; locked tabs are released
+await msg({ type: "setRule", key: "wikipedia", blocked: true });
+await msg({ type: "setSettings", patch: { blockedUrls: ["news.example/popup"], videoLimitOn: true } });
+assert.equal(lastSync(1).locked, true, "locked before pausing");
+st = await msg({ type: "setSettings", patch: { paused: true } });
+assert.equal(st.paused, true);
+assert.deepEqual(lastSync(1), { tracked: false }, "locked tab released");
+assert.equal(icon[32], "icons/icon-paused-32.png", "toolbar icon shows paused");
+assert.match(badges[1], /^\d+[hm]/, "badge keeps showing today's time");
+const pausedAt = (await site("youtube")).today;
+await advance(5 * 60);
+near((await site("youtube")).today, pausedAt + 300, 3, "time still counted while paused, even over the limit");
+updates.length = 0;
+browser.webNavigation.onBeforeNavigate.fire({ frameId: 0, tabId: 40, url: "https://en.wikipedia.org/wiki/X" });
+browser.webNavigation.onBeforeNavigate.fire({ frameId: 0, tabId: 41, url: "https://news.example/popup/1" }); await settle();
+assert.equal(updates.length, 0, "blocks are off while paused");
+assert.equal((await msg({ type: "videoWatched", key: "youtube:p" }, 1)).counted, false, "videos not counted");
+assert.equal((await msg({ type: "hello" }, 1)).tracked, false);
+st = await msg({ type: "setSettings", patch: { paused: false } });
+assert.equal(lastSync(1).locked, true, "relocks on resume");
+assert.equal(icon[32], "icons/icon-32.png", "normal icon on resume");
+await advance(60);
+await msg({ type: "setSettings", patch: { blockedUrls: [], videoLimitOn: false } });
+await msg({ type: "setRule", key: "wikipedia", blocked: false });
+console.log("ok  pause keeps tracking but lifts limits and blocks; resume restores them");
+
+// 16. A fresh install wipes leftover data from an earlier copy
 assert.ok((await stats()).sites.length > 0);
 await Promise.all(browser.runtime.onInstalled.fire({ reason: "install" })); await settle();
 assert.deepEqual((await stats()).sites.filter((x) => x.today || x.week || x.year), [], "no leftover sites");

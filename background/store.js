@@ -13,6 +13,11 @@ export const DEFAULT_SETTINGS = {
   trackPrivate: false, // track private windows
   excluded: [],        // platform keys never tracked
   hidden: [],          // platform keys tracked but not listed in the popup
+  blockedUrls: [],     // "host/path" patterns that are never opened (spec §6.6)
+  videoLimitOn: false, // lock after a number of videos per day (spec §6.7)
+  videoLimit: 10,      // videos per day when videoLimitOn
+  videoScope: "all",   // "all" videos, or "youtube" only
+  paused: false,       // popup stopwatch: nothing is tracked, limited or blocked (spec §4.4)
 };
 
 const data = {
@@ -21,6 +26,7 @@ const data = {
   sites: {},      // { platformKey: { name, favicon, lastSeen } }
   rules: {},      // { platformKey: { dailyLimitSec, blocked, updatedAt } }
   lockState: {},  // { platformKey: { date, graceCount, grace } }
+  videoState: { date: null, count: 0, keys: [] }, // videos watched today
   settings: { ...DEFAULT_SETTINGS },
 };
 
@@ -39,6 +45,7 @@ export async function load() {
   data.sites = all.sites || {};
   data.rules = all.rules || {};
   data.lockState = all.lockState || {};
+  data.videoState = all.videoState || { date: null, count: 0, keys: [] };
   data.settings = { ...DEFAULT_SETTINGS, ...(all.settings || {}) };
   if (all.schemaVersion !== SCHEMA_VERSION) {
     await browser.storage.local.set({ schemaVersion: SCHEMA_VERSION });
@@ -88,8 +95,9 @@ export async function importJson(obj) {
   data.rules = obj.rules || {};
   data.settings = { ...DEFAULT_SETTINGS, ...(obj.settings || {}) };
   data.lockState = {};
+  data.videoState = { date: null, count: 0, keys: [] };
   for (const d of Object.keys(data.days)) markDirty("day:" + d);
-  ["months", "sites", "rules", "settings", "lockState"].forEach(markDirty);
+  ["months", "sites", "rules", "settings", "lockState", "videoState"].forEach(markDirty);
   await persist();
 }
 
@@ -97,6 +105,7 @@ export async function wipe() {
   await browser.storage.local.clear();
   await browser.storage.local.set({ schemaVersion: SCHEMA_VERSION });
   data.days = {}; data.months = {}; data.sites = {}; data.rules = {}; data.lockState = {};
+  data.videoState = { date: null, count: 0, keys: [] };
   data.settings = { ...DEFAULT_SETTINGS };
   dirty.clear(); removed.clear();
 }

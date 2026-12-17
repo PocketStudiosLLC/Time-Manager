@@ -175,7 +175,19 @@ function confirmEditor(site, ed) {
         left > 0 ? `Confirm (${left})` : "Confirm")));
 }
 
+function renderPaused() {
+  const paused = !!stats?.settings?.paused;
+  document.body.classList.toggle("isPaused", paused);
+  $("#pausedNote").hidden = !paused;
+  const label = paused ? "Resume Time Manager" : "Pause Time Manager";
+  const btn = $("#pause");
+  btn.title = label;
+  btn.setAttribute("aria-label", label);
+  btn.setAttribute("aria-pressed", String(paused));
+}
+
 function render() {
+  renderPaused();
   const sites = visibleSites();
   $("#todayTotal").textContent = formatDuration(stats?.todayTotal || 0);
   const total = stats ? listedSites().length : 0;
@@ -198,6 +210,7 @@ function signature(sites) {
 function refreshInPlace() {
   const sites = visibleSites();
   if (signature(sites) !== renderedSig) { if (!editorBusy()) render(); return; }
+  renderPaused();
   $("#todayTotal").textContent = formatDuration(stats.todayTotal || 0);
   for (const site of sites) {
     const c = list.querySelector(`[data-key="${CSS.escape(site.key)}"]`);
@@ -266,6 +279,12 @@ async function apply(key, patch) {
 
 $("#showAll").addEventListener("click", () => { showAll = !showAll; if (!showAll) query = ""; $("#search").value = query; render(); });
 $("#search").addEventListener("input", (e) => { query = e.target.value.trim(); render(); });
+$("#pause").addEventListener("click", async () => {
+  if (!stats) return;
+  stats.settings = await send("setSettings", { patch: { paused: !stats.settings.paused } });
+  stats = await send("getStats");
+  render();
+});
 $("#settings").addEventListener("click", () => { browser.runtime.openOptionsPage(); window.close(); });
 $("#grant").addEventListener("click", async () => {
   if (await browser.permissions.request({ origins: ["<all_urls>"] })) $("#perm").hidden = true;

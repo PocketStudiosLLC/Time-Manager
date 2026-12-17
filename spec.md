@@ -98,7 +98,7 @@ The popup is about 360 × up to 560 px and scrolls internally.
 
 ```
 ┌──────────────────────────────────────┐
-│ ◷ Time Manager     Today 3h 12m  ⚙ │  ← header on the popup background, gear = Settings
+│ ◷ Time Manager     Today 3h 12m  ⚙ │  ← header on the popup background, ◷ = pause, gear = Settings
 ├──────────────────────────────────────┤
 │ ▶ YouTube               ◔ 47m / 1h × │  ← favicon, name, ring/limit, hide
 │   47m day / 6h 10m week / 30h month  │  ← one compact usage line
@@ -114,6 +114,11 @@ The popup is about 360 × up to 560 px and scrolls internally.
 │         Show all sites (23) ›        │
 └──────────────────────────────────────┘
 ```
+
+### 4.0 Pause
+- Clicking the **stopwatch icon** in the popup header pauses Time Manager; clicking it again resumes. Stored as `settings.paused`, so it stays paused across restarts until resumed.
+- While paused, **time is still tracked** (including on sites past their limit, so the totals stay honest), but no limits or video limits apply, videos aren't counted, and neither blocked sites nor blocked pages are redirected. Tabs that were locked are released at once (the background sends `{ tracked: false }`). The icon turns gray with a small pause mark, a "Paused" note appears under the header, and the toolbar icon switches to a grayed-out version (`icons/icon-paused-*.png`). The badge keeps showing today's time on the site, in gray.
+- Resuming re-applies everything immediately: a site already over its limit locks again.
 
 ### 4.1 Site list
 - Shows the **top 8 sites**, sorted by today's time, then this week's, then this month's. There are no sort tabs. "Show all" expands the full list and adds a search box.
@@ -135,6 +140,8 @@ The popup is about 360 × up to 560 px and scrolls internally.
 - "Finish current media" uses per site per day: Off, or 1–5 (default **5**).
 - Track private windows (default off).
 - Excluded sites (never tracked).
+- Video limit (§6.7): **Limit how many videos I watch per day** (default **off**), **Videos per day** (1–999, default 10), and **Count**: **All videos** (default) or **YouTube only**. Shows "Watched today: N of M" while on.
+- Blocked pages (§6.6): addresses that are never opened, one per line.
 - Hidden sites: a list with **Show** per site and **Show all hidden sites**.
 - Data: export JSON, import JSON, delete all data.
 
@@ -193,6 +200,7 @@ Accounting uses **timestamp segments**, not tick counting, so that background su
       "grace": { "tabId": 12, "startedAt": 1765800000000, "capAt": 1765800900000 }  // or null
     }
   },
+  "videoState": { "date": "2026-12-15", "count": 4, "keys": ["youtube:abc", "…"] }, // today only (§6.7)
   "settings": { "resetHour": 0, "weekStart": 1, "countAudio": true, "hidden": ["github"], "...": "..." }
 }
 ```
@@ -226,17 +234,20 @@ On lock, the content script:
        Resets tomorrow at 12:00 AM
 
   [ Close tab ]   [ Finish current video · 12:34 left ]
-        4 of 5 "finish" extensions left today.
+        4 of 5 extensions left today.
 ```
 
 - **Close tab:** sends `closeTab`, and the background calls `tabs.remove(sender.tab.id)`. If it's the window's last tab, a new tab opens first so the window stays open.
 - **Finish current media:** the label is context-aware: "Finish current video" or "Finish current song," with the remaining time shown. If a YouTube ad is playing, it reads "Finish current video (after ad)."
   - It is **hidden** when no media is loaded.
   - It is **disabled** for live streams ("Live streams can't be finished").
-  - It is **hidden** once all of today's extensions are used. The note then says "You've used all 5 'finish' extensions today."
+  - It is **hidden** once all of today's extensions are used. The note then says "You've used all 5 extensions today."
+- **"4 of 5 extensions left today."** is itself a button. Clicking it uses one extension: if media is loaded it finishes that item (same as the button above); otherwise, e.g. the site was opened after the lock, it unlocks the tab so the user can **watch one more video** (§6.3, "One more video").
 
 ### 6.3 "Finish current media" grace
 **Goal:** if the limit hits mid-video or mid-song, the user can finish *that one item*, and the site locks again exactly when it ends.
+
+**One more video (open grace).** Started from the extensions-left note when nothing is loaded. `requestGrace` with `open: true` uses one extension and unlocks only that tab, with a 10-minute window (+2 min buffer) to pick something. The first media that plays and qualifies (on YouTube the main player on `/watch` or `/shorts/`; elsewhere unmuted, and for video at least 200×112 px, so muted previews don't count) becomes the grace item. The agent reports it with `graceAdjust { bound: true, remainingSec }`, the cap becomes `remaining + 2 min`, and from then on it behaves exactly like Finish current media: it relocks when that item ends or changes. A reload before a video is picked keeps the open grace (`graceOpen` in the sync).
 
 **Detecting the current media item**
 - `content/page-hook.js` runs in the page's own JavaScript world (manifest `"world": "MAIN"`). It wraps `HTMLMediaElement.prototype.play` and reports each element to the content script with a `CustomEvent`. This lets the extension see media elements that aren't attached to the DOM (Spotify, among others).
@@ -269,7 +280,21 @@ On lock, the content script:
 - Time is not tracked on blocked pages.
 
 ### 6.5 Day rollover
-At the reset time, a `rollover` alarm fires. Every reconcile also checks the date. The background splits open segments at the boundary, drops yesterday's `lockState` (locks and grace counts), rolls day buckets older than 400 days into months, and re-syncs every content script. Overlays are removed and media is unmuted, but it stays paused. The next rollover alarm is then scheduled.
+At the reset time, a `rollover` alarm fires. Every reconcile also checks the date. The background splits open segments at the boundary, drops yesterday's `lockState` (locks and grace counts) and video count, rolls day buckets older than 400 days into months, and re-syncs every content script. Overlays are removed and media is unmuted, but it stays paused. The next rollover alarm is then scheduled.
+
+### 6.6 Blocked pages
+- For single addresses rather than whole sites, e.g. the pop-up links news articles open. Settings holds a list (`settings.blockedUrls`), one per line.
+- Each line is normalised to `host/path`: scheme, `www.`, port, fragment and trailing `/` are dropped, and it is lower-cased. A pattern matches its host and its subdomains, and every address whose path is the pattern's path or under it: `example.com/promo` blocks `example.com/promo`, `example.com/promo/42` and `example.com/promo?x=1`, but not `example.com/promotions`. A pattern with `?` matches by prefix. A host alone blocks the whole site.
+- Matching addresses are sent to `blocked/blocked.html?url=<pattern>&from=<url>`, on top-level navigations and for tabs already open, the same way as §6.4. Frames are not blocked. This applies whether or not the site is tracked.
+- The blocked page says "This page is blocked" and which pattern it matched, hides the time stats, and **Unblock** removes that pattern from the list.
+
+### 6.7 Video limit
+- Off by default. When on, after **N** videos in a day (default 10) the **Time's up** overlay appears with the title "Video limit reached" and "You've watched 10 of 10 videos today." It offers only **Close tab**. "Finish current media" doesn't apply.
+- **Count: All videos** (default) counts videos on every tracked site. **YouTube only** counts `youtube.com` only. Songs (YouTube Music, Spotify) are never counted.
+- A video counts as **watched** once it is **finished**, or once **2 minutes** of it have been watched if it is longer than that. Only real playback adds up: skipping ahead, ads and replays of a looping Short don't. On YouTube this is the main player on `/watch` and `/shorts/` pages, keyed by video ID, so watching the same video again the same day counts once. Elsewhere it is a `<video>` that is unmuted and at least 200×112 px (so muted autoplay previews don't count), keyed by page and source.
+- The video that reaches the limit plays to its end, and the overlay appears when it ends.
+- **YouTube locks entirely at the limit**: every YouTube page (home, search, channels, other videos) shows the overlay, in every tab, as soon as the count reaches the limit; only the video that reached it may finish first. With **All videos**, other sites aren't locked as a whole; the overlay appears there as soon as another video starts playing.
+- Raising the limit or turning it off removes the overlay at once. The count resets at the day boundary (§6.5).
 
 ## 7. Architecture
 
@@ -350,25 +375,31 @@ Time-Manager/
 6. If the limit hits with 12:34 left in the video, **Finish current video** shows "12:34 left." Clicking it resumes playback, and the page re-locks within 1 s of the video ending. Autoplay of the next video produces no audio.
 7. The same works for a YouTube Music song and a Spotify track (it locks when the track changes).
 8. During grace, pausing the video for 20 min re-locks the page when the hard cap (`remaining + 2 min`) passes.
-9. "Finish current media" works **5 times** per site per day. The sixth lock shows only **Close tab**, with the note "You've used all 5 'finish' extensions today."
+9. "Finish current media" works **5 times** per site per day. The sixth lock shows only **Close tab**, with the note "You've used all 5 extensions today."
 10. **Close tab** closes only that tab.
 11. **Block** redirects every navigation to the site, including already-open tabs, to `blocked.html`. Unblocking restores access immediately.
 12. At the reset time, locks and grace counts clear and the Today totals start at 0, while the week and month totals keep the previous day.
 13. Light and dark popups use the tokens from §3.1, and the icon matches §3.2.
 14. A YouTube video embedded on another site adds no time to YouTube.
+15. A page in **Blocked pages** opens `blocked.html` instead, including from a pop-up; other pages on the same site still open.
+16. With the video limit on and set to 10, a video counts after 2 min watched or when finished. The 10th video plays to its end and then shows "Video limit reached", and all of YouTube is locked until the reset; on other sites starting another video locks right away. With **YouTube only**, videos on other sites are not counted.
+17. Clicking the stopwatch pauses limits and blocks: locked tabs unlock, time keeps being counted, blocks don't apply, and the toolbar icon turns gray. Clicking it again restores them.
+18. Opening a locked site and clicking "4 of 5 extensions left today." unlocks it; the first video played can be watched to its end, then the site relocks with 3 of 5 left.
 
 ## 11. Testing
 
 - `npm test` runs three suites:
   - `tests/shared.test.mjs`: unit tests for formatting, platform mapping, day, week, and year math, and rollup.
-  - `tests/background.sim.mjs`: drives `background/main.js` against a fake `browser` API and clock. It covers criteria 2–5, 8, 9, 11, and 12, plus export and import.
-  - `tests/agent.sim.mjs`: runs `content/agent.js` in jsdom on a fake YouTube page. It covers the lock at the deadline, media enforcement, keyboard blocking, overlay re-insertion, finish-to-end, autoplay relock, the hard cap, ads, live streams, used-up extensions, and unlock on reset.
+  - `tests/background.sim.mjs`: drives `background/main.js` against a fake `browser` API and clock. It covers criteria 2–5, 8, 9, 11, 12, 15 and the counting side of 16, plus export and import.
+  - `tests/agent.sim.mjs`: runs `content/agent.js` in jsdom on a fake YouTube page. It covers the lock at the deadline, media enforcement, keyboard blocking, overlay re-insertion, finish-to-end, autoplay relock, the hard cap, ads, live streams, used-up extensions, unlock on reset, and the video limit lock.
 - `npm run lint` runs `web-ext lint` (0 errors, 0 warnings).
 - Manual check in Firefox: `npm start`, or open `about:debugging` → *Load Temporary Add-on* → `manifest.json`. Real YouTube, YouTube Music, and Spotify pages should be checked by hand, because their markup changes over time (criteria 6–7).
 
 ## 12. Status and Later Work
 
-v0.1 implements everything above. Decisions made after the first draft:
+v0.2 implements everything above. v0.2 added blocked pages (§6.6), the daily video limit (§6.7), "one more video" from the extensions-left note (§6.3), and pause (§4.0).
+
+Decisions made after the first draft:
 - "Finish current media": up to **5** times per site per day (configurable 0–5).
 - Embedded videos on other sites: **not** counted.
 - Weekends: **no** separate limits.
