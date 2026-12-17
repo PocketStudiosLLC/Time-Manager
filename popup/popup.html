@@ -9,7 +9,10 @@
 </head>
 <body>
   <header class="top">
-    <img src="../icons/icon.svg" alt="" width="28" height="28">
+    <button class="stopwatch" id="pause" type="button" title="Pause Time Manager" aria-label="Pause Time Manager" aria-pressed="false">
+      <img src="../icons/icon.svg" alt="" width="28" height="28">
+      <span class="pauseMark" aria-hidden="true"></span>
+    </button>
     <h1>Time Manager</h1>
     <div class="today"><span class="label">Today</span> <strong id="todayTotal">0m</strong></div>
     <button class="gear" id="settings" type="button" title="Settings" aria-label="Settings">
@@ -20,6 +23,10 @@
       </svg>
     </button>
   </header>
+
+  <div class="paused" id="pausedNote" role="status" hidden>
+    <strong>Paused.</strong> Time is still tracked, but nothing is limited or blocked. Click the stopwatch to resume.
+  </div>
 
   <div class="perm" id="perm" hidden>
     <p>Time Manager needs access to websites to track time and show the lock screen.</p>

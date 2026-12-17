@@ -9,7 +9,11 @@ A Firefox extension by **Pocket Studios LLC** that shows how much time you spend
 - **Daily limits:** when time runs out, the site grays out with a **Time's up** dialog:
   - **Close tab**
   - **Finish current video/song**: keeps playing until the current item ends, then locks again. Up to 5 times per site per day.
+  - Clicking **4 of 5 extensions left today** lets you back onto a locked site to watch one more video.
+- **Pause:** click the stopwatch in the popup to lift all limits and blocks (time is still tracked); click again to resume.
 - **Block:** a blocked site redirects to a "blocked" page.
+- **Blocked pages:** list single addresses in Settings (e.g. the pop-up links news articles open) and they never load.
+- **Video limit:** optional, off by default. After a set number of videos a day (10 by default, all sites or YouTube only), Time's up appears and all of YouTube locks. A video counts once it's finished, or after 2 minutes of it.
 - **Private:** all data stays on your computer. Nothing is sent anywhere.
 
 The full design is in [spec.md](spec.md).

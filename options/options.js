@@ -44,6 +44,21 @@ function fill(s) {
   form.excluded.value = (s.excluded || []).join("\n");
   form.graceMax.value = String(s.graceMax);
   form.friction.checked = s.friction;
+  form.videoLimitOn.checked = s.videoLimitOn;
+  form.videoLimit.value = String(s.videoLimit);
+  form.videoScope.value = s.videoScope;
+  form.blockedUrls.value = (s.blockedUrls || []).join("\n");
+  syncVideoFields();
+}
+
+function syncVideoFields() {
+  form.videoLimit.disabled = form.videoScope.disabled = !form.videoLimitOn.checked;
+}
+
+function renderVideosToday(stats) {
+  const n = stats.videosToday || 0;
+  document.getElementById("videosToday").textContent = stats.settings.videoLimitOn
+    ? `Watched today: ${n} of ${stats.settings.videoLimit}` : "";
 }
 
 function read() {
@@ -55,15 +70,22 @@ function read() {
     excluded: form.excluded.value.split(/[\n,]/).map((x) => x.trim().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "")).filter(Boolean),
     graceMax: Number(form.graceMax.value),
     friction: form.friction.checked,
+    videoLimitOn: form.videoLimitOn.checked,
+    videoLimit: Number(form.videoLimit.value),
+    videoScope: form.videoScope.value,
+    blockedUrls: form.blockedUrls.value.split("\n"),
   };
 }
 
 let saveTimer;
 form.addEventListener("input", () => {
+  syncVideoFields();
   clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => {
     const s = await send("setSettings", { patch: read() });
-    if (document.activeElement !== form.excluded) fill(s);
+    const typing = [form.excluded, form.blockedUrls, form.videoLimit].includes(document.activeElement);
+    if (!typing) fill(s);
+    renderVideosToday(await send("getStats"));
     status.textContent = "Saved.";
     setTimeout(() => { status.textContent = ""; }, 1500);
   }, 400);
@@ -89,7 +111,7 @@ document.getElementById("importFile").addEventListener("change", async (e) => {
     const json = JSON.parse(await file.text());
     await send("importData", { json });
     const st = await send("getStats");
-    fill(st.settings); renderHidden(st);
+    fill(st.settings); renderHidden(st); renderVideosToday(st);
     dataStatus.textContent = "Imported.";
   } catch (err) {
     dataStatus.textContent = `Import failed: ${err.message}`;
@@ -100,8 +122,8 @@ document.getElementById("delete").addEventListener("click", async () => {
   if (!confirm("Delete all tracked time, limits and settings? This can't be undone.")) return;
   await send("deleteAll");
   const st = await send("getStats");
-  fill(st.settings); renderHidden(st);
+  fill(st.settings); renderHidden(st); renderVideosToday(st);
   dataStatus.textContent = "All data deleted.";
 });
 
-send("getStats").then((s) => { fill(s.settings); renderHidden(s); });
+send("getStats").then((s) => { fill(s.settings); renderHidden(s); renderVideosToday(s); });

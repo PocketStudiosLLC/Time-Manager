@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { formatDuration, formatBadge, formatClock, parseLimit } from "../shared/format.js";
 import { platformForUrl, registrableDomain } from "../shared/platforms.js";
 import { dayKey, nextReset, splitByDay, weekDays, totals, rollup } from "../shared/days.js";
+import { normalizeBlockedUrl, matchBlockedUrl } from "../shared/urls.js";
 
 test("formatDuration", () => {
   assert.equal(formatDuration(0), "0s");
@@ -89,4 +90,28 @@ test("totals and rollup", () => {
   rollup(data, "2026-12-15", 400);
   assert.ok(!("2025-01-01" in data.days));
   assert.equal(data.months["2025-01"].youtube, 1000);
+});
+
+test("normalizeBlockedUrl", () => {
+  assert.equal(normalizeBlockedUrl("  https://www.Example.com/Promo/ "), "example.com/promo");
+  assert.equal(normalizeBlockedUrl("ads.example.net"), "ads.example.net");
+  assert.equal(normalizeBlockedUrl("example.com:8080/x#frag"), "example.com/x");
+  assert.equal(normalizeBlockedUrl("http://"), "");
+  assert.equal(normalizeBlockedUrl(""), "");
+});
+
+test("matchBlockedUrl", () => {
+  const list = ["example.com/promo", "ads.example.net", "news.site/r?id=1"];
+  assert.equal(matchBlockedUrl("https://www.example.com/promo", list), "example.com/promo");
+  assert.equal(matchBlockedUrl("https://example.com/promo/123?x=1", list), "example.com/promo");
+  assert.equal(matchBlockedUrl("https://example.com/promo?x=1", list), "example.com/promo");
+  assert.equal(matchBlockedUrl("https://m.example.com/PROMO", list), "example.com/promo");
+  assert.equal(matchBlockedUrl("https://example.com/promotions", list), null);
+  assert.equal(matchBlockedUrl("https://example.com/news", list), null);
+  assert.equal(matchBlockedUrl("https://x.ads.example.net/anything", list), "ads.example.net");
+  assert.equal(matchBlockedUrl("https://notads.example.net/", list), null);
+  assert.equal(matchBlockedUrl("https://news.site/r?id=1&utm=2", list), "news.site/r?id=1");
+  assert.equal(matchBlockedUrl("https://news.site/r?id=2", list), null);
+  assert.equal(matchBlockedUrl("about:blank", list), null);
+  assert.equal(matchBlockedUrl("https://example.com/promo", []), null);
 });

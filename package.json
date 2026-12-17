@@ -1,6 +1,6 @@
 {
   "name": "time-manager",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Firefox extension: per-site time tracking, daily limits and blocking.",
   "license": "Apache-2.0",
@@ -17,6 +17,14 @@
   "webExt": {
     "sourceDir": ".",
     "artifactsDir": "dist",
-    "ignoreFiles": ["tests", "spec.md", "package.json", "package-lock.json", "README.md", "dist", "node_modules"]
+    "ignoreFiles": [
+      "tests",
+      "spec.md",
+      "package.json",
+      "package-lock.json",
+      "README.md",
+      "dist",
+      "node_modules"
+    ]
   }
 }

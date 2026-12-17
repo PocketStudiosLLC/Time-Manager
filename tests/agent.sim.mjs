@@ -165,5 +165,123 @@ assert.ok(!overlayShown() && !lockedAttr());
 assert.equal(m.muted, false);
 console.log("ok  unlocks on reset");
 
+// 10. Video limit: a video counts after 2 min watched (or when a short one finishes)
+const play = async (sec) => { // advance playback in 1 s steps
+  for (let i = 0; i < sec; i++) { m.currentTime += 1; video.dispatchEvent(new w.Event("timeupdate")); }
+  await sleep(10);
+};
+const watched = () => sent.filter((x) => x.type === "videoWatched");
+replies.videoWatched = () => ({ counted: true, count: 10, max: 10 });
+w.history.pushState({}, "", "/watch?v=tenth");
+m.paused = false; m.ended = false; m.currentTime = 0; m.duration = 600;
+sync({ limitSec: null, remainingMs: null, videoMax: null, videoCount: 0 });
+await play(150);
+assert.equal(watched().length, 0, "nothing counted while the video limit is off");
+m.currentTime = 0;
+sync({ limitSec: null, remainingMs: null, videoMax: 10, videoCount: 9 });
+await play(60);
+assert.equal(watched().length, 0, "not counted after 1 min");
+m.currentTime = 400; video.dispatchEvent(new w.Event("timeupdate")); // a seek doesn't count as watching
+await play(30);
+assert.equal(watched().length, 0, "skipping ahead doesn't count");
+await play(31);
+assert.equal(watched().length, 1, "counted after 2 min watched");
+assert.equal(watched()[0].key, "youtube:tenth");
+await play(30);
+assert.equal(watched().length, 1, "counted once");
+await sleep(20);
+assert.ok(!overlayShown(), "the 10th video keeps playing");
+await sleep(1100);
+assert.ok(!overlayShown(), "YouTube stays open while the last video plays");
+m.ended = true; m.paused = true;
+video.dispatchEvent(new w.Event("ended"));
+await sleep(400);
+assert.ok(overlayShown() && lockedAttr(), "locks when the 10th video ends");
+assert.match(overlayRoot.querySelector("h1").textContent, /Video limit reached/);
+assert.match(overlayRoot.querySelector("#d").textContent, /watched 10 of 10 videos/);
+assert.equal(finishBtn().hidden, true, "no finish button for the video limit");
+console.log("ok  counts at 2 min watched; locks when the last allowed video ends");
+
+// 11. At the limit all of YouTube locks, even pages with no video playing
+sync({ limitSec: null, remainingMs: null, videoMax: 20, videoCount: 10 });
+assert.ok(!overlayShown(), "raised video limit unlocks");
+w.history.pushState({}, "", "/");
+m.paused = true; m.ended = false;
+sync({ limitSec: null, remainingMs: null, videoMax: 10, videoCount: 10 });
+assert.ok(overlayShown(), "the YouTube home page locks at the limit");
+sync({ limitSec: null, remainingMs: null, videoMax: 20, videoCount: 10 });
+assert.ok(!overlayShown());
+w.history.pushState({}, "", "/watch?v=other");
+await sleep(10);
+sync({ limitSec: null, remainingMs: null, videoMax: 10, videoCount: 10 });
+assert.ok(overlayShown(), "an uncounted video page locks at once");
+assert.equal(m.paused, true, "and stays paused");
+sync({ limitSec: null, remainingMs: null, videoMax: null, videoCount: 10 });
+assert.ok(!overlayShown(), "turning the video limit off unlocks");
+console.log("ok  all of YouTube locks at the limit; turning it off unlocks");
+
+// 11b. A video shorter than 2 min counts when it's watched to the end
+w.history.pushState({}, "", "/shorts/s1");
+m.paused = false; m.ended = false; m.currentTime = 0; m.duration = 30;
+replies.videoWatched = () => ({ counted: true, count: 4, max: 10 });
+const nBefore = watched().length;
+sync({ limitSec: null, remainingMs: null, videoMax: 10, videoCount: 3 });
+await play(20);
+assert.equal(watched().length, nBefore, "not counted part-way");
+await play(10);
+assert.equal(watched().length, nBefore + 1, "counted at the end");
+assert.equal(watched().at(-1).key, "youtube:/shorts/s1");
+w.history.pushState({}, "", "/watch?v=jump");
+m.currentTime = 0; m.duration = 600; m.ended = false;
+m.currentTime = 599; m.ended = true; m.paused = true;
+video.dispatchEvent(new w.Event("ended"));
+await sleep(400);
+assert.equal(watched().at(-1).key, "youtube:jump", "finishing a video counts it");
+sync({ limitSec: null, remainingMs: null, videoMax: null, videoCount: 0 });
+console.log("ok  short videos count when finished");
+
+// 12. Clicking "N of 5 extensions left today" with nothing playing unlocks for one video
+const moreBtn = () => overlayRoot.querySelector("button.more");
+w.history.pushState({}, "", "/");
+video.removeAttribute("class"); // no main player on the home page
+m.paused = true; m.currentTime = 0; m.duration = NaN;
+sync({ locked: true, counting: false, remainingMs: 0, graceLeft: 4, videoMax: null });
+assert.ok(overlayShown());
+assert.equal(finishBtn().hidden, true, "nothing to finish");
+assert.equal(moreBtn().textContent, "4 of 5 extensions left today.");
+assert.equal(noteText(), "4 of 5 extensions left today.");
+replies.requestGrace = (msg) => ({ granted: msg.open === true, capAt: Date.now() + 720e3 });
+replies.graceAdjust = (msg) => ({ ok: true, capAt: Date.now() + (msg.remainingSec || 0) * 1000 + 120e3 });
+moreBtn().click();
+await sleep(20);
+assert.equal(lastSent("requestGrace").open, true);
+sync({ locked: true, graceHere: true, graceOpen: true, graceCapAt: Date.now() + 720e3, graceLeft: 3 });
+assert.ok(!overlayShown() && !lockedAttr(), "site usable again");
+await sleep(300);
+assert.ok(!overlayShown(), "browsing doesn't relock");
+// pick a video
+video.className = "html5-main-video";
+w.history.pushState({}, "", "/watch?v=chosen");
+m.duration = 240; m.currentTime = 0;
+await video.play();
+await sleep(20);
+assert.equal(m.paused, false, "chosen video plays");
+assert.equal(lastSent("graceAdjust").bound, true);
+assert.equal(lastSent("graceAdjust").remainingSec, 240, "cap set from the video length");
+await sleep(300);
+assert.ok(!overlayShown(), "still unlocked while it plays");
+w.history.pushState({}, "", "/watch?v=another");
+await sleep(300);
+assert.ok(overlayShown(), "relocks when moving on to another video");
+assert.equal(lastSent("graceEnded").reason, "itemChanged");
+console.log("ok  extensions-left note unlocks for exactly one more video");
+
+// 13. Reloading during an open grace keeps it
+sync({ locked: true, graceHere: true, graceOpen: true, graceCapAt: Date.now() + 720e3, graceLeft: 2 });
+assert.ok(!overlayShown(), "open grace restored from sync");
+sync({ tracked: false });
+assert.ok(!overlayShown() && !lockedAttr(), "pausing the extension unlocks");
+console.log("ok  open grace survives a reload; pause unlocks");
+
 console.log("\nall agent scenarios passed");
 process.exit(0);
